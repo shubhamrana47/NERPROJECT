@@ -18,6 +18,7 @@ const entitySchema = new mongoose.Schema({
   text: String,
   label: String,
   subtype: { type: String, default: undefined },
+  attributes: { type: mongoose.Schema.Types.Mixed, default: undefined },
   start: Number,
   end: Number,
   confidence: Number,

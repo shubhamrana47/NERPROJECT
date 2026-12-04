@@ -464,26 +464,38 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           ];
         }
 
-        return [
-          ...prev,
-          {
-            ...newEnt,
-            _id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            confidence: 1.0,
-            source: 'human',
-            sources: ['manual'],
-            status: 'approved',
-            isManual: true,
-            ...(isValidation ? { validationStatus: 'added' } : {}),
-          },
-        ];
+        const created = {
+          ...newEnt,
+          _id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          confidence: 1.0,
+          source: 'human',
+          sources: ['manual'],
+          status: 'approved',
+          isManual: true,
+          ...(isValidation ? { validationStatus: 'added' } : {}),
+        };
+        return [...prev, created];
       });
+
+      const focusedNext = {
+        ...newEnt,
+        start,
+        end,
+        confidence: 1.0,
+        source: 'human',
+        sources: ['manual'],
+        status: 'approved',
+        isManual: true,
+        ...(isValidation ? { validationStatus: 'added' } : {}),
+      };
+      setFocusedSpan(focusedNext);
+      annotation?.setActiveEditingEntity?.(focusedNext);
 
       setIsDirty(true);
       isDirtyRef.current = true;
       setMessage('');
     },
-    [isValidation, passage?.originalEntities, passage?.sourceRecord?.entities]
+    [isValidation, passage?.originalEntities, passage?.sourceRecord?.entities, annotation]
   );
 
   const updateEntity = useCallback((target, changes) => {
@@ -513,10 +525,26 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         };
       })
     );
+    setFocusedSpan((prev) => {
+      if (!prev) return prev;
+      const match =
+        (target._id && String(prev._id) === String(target._id)) ||
+        (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
+      return match ? { ...prev, ...changes } : prev;
+    });
+    if (annotation?.setActiveEditingEntity) {
+      annotation.setActiveEditingEntity((prev) => {
+        if (!prev) return prev;
+        const match =
+          (target._id && String(prev._id) === String(target._id)) ||
+          (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
+        return match ? { ...prev, ...changes } : prev;
+      });
+    }
     setIsDirty(true);
     isDirtyRef.current = true;
     setMessage('');
-  }, [isValidation]);
+  }, [isValidation, annotation]);
 
   /**
    * Records a decision against a pipeline entity. Nothing is removed: a

@@ -16,6 +16,25 @@ function clearExportSchedule(doc) {
 /** With ?lean=1 the reply carries counts instead of the whole document. */
 const isLean = (req) => req.query.lean === '1' || req.query.lean === 'true';
 
+/** Returns a cleaned plain object of non-empty attributes, or undefined if empty. */
+function cleanAttributes(attrs) {
+  if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) return undefined;
+  const cleaned = {};
+  for (const [k, v] of Object.entries(attrs)) {
+    const key = String(k || '').trim();
+    if (!key || v === undefined || v === null) continue;
+    if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (trimmed) cleaned[key] = trimmed;
+    } else if (typeof v === 'number') {
+      if (Number.isFinite(v)) cleaned[key] = v;
+    } else if (typeof v === 'boolean') {
+      cleaned[key] = v;
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+}
+
 /** True if an entity in originalEntities/sourceRecord was added by a human rather than proposed by the pipeline. */
 function isHumanAddedBaseline(e) {
   if (!e || typeof e !== 'object') return false;
@@ -86,7 +105,7 @@ function buildRejectedRecord(baseline, rawSourceEnt) {
 exports.reviewEntity = async (req, res, next) => {
   try {
     const { id, segmentIndex, entityId } = req.params;
-    const { action, label, subtype, text, start, end } = req.body;
+    const { action, label, subtype, attributes, text, start, end } = req.body;
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Not found' });
     const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
@@ -115,6 +134,10 @@ exports.reviewEntity = async (req, res, next) => {
       }
       if (subtype !== undefined) {
         ent.subtype = subtype ? String(subtype).trim() : undefined;
+        ent.isManual = true;
+      }
+      if (attributes !== undefined) {
+        ent.attributes = cleanAttributes(attributes);
         ent.isManual = true;
       }
       if (text !== undefined && text !== ent.text) {
@@ -173,7 +196,7 @@ exports.reviewEntity = async (req, res, next) => {
 exports.addEntity = async (req, res, next) => {
   try {
     const { id, segmentIndex } = req.params;
-    const { text, label, subtype, start, end } = req.body;
+    const { text, label, subtype, attributes, start, end } = req.body;
     if (!text || !label || start == null || end == null) {
       return res.status(400).json({ error: 'text, label, start, and end are required' });
     }
@@ -186,6 +209,7 @@ exports.addEntity = async (req, res, next) => {
       text: String(text).trim(),
       label: String(label).trim(),
       subtype: subtype ? String(subtype).trim() : undefined,
+      attributes: cleanAttributes(attributes),
       start: Number(start),
       end: Number(end),
       confidence: 1.0,
@@ -280,6 +304,7 @@ exports.saveSegmentEntities = async (req, res, next) => {
         text: String(e.text || '').trim(),
         label: String(e.label || '').trim(),
         subtype: e.subtype ? String(e.subtype).trim() : undefined,
+        attributes: cleanAttributes(e.attributes),
         start: Number(e.start),
         end: Number(e.end),
         confidence: e.confidence !== undefined ? Number(e.confidence) : 1.0,

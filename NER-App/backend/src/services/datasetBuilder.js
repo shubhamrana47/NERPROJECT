@@ -32,7 +32,13 @@ const SCHEMA_VERSION = '1.1';
  * can only ever come from an annotator. Recorded in the manifest so whoever
  * trains on an export is not left wondering why the model never predicts it.
  */
-const ANNOTATOR_ONLY_LABELS = ['Agri_Equipment'];
+const ANNOTATOR_ONLY_LABELS = [
+  'Agri_Equipment',
+  'Growth_Stage',
+  'Plant_Part',
+  'Symptom',
+  'Variety_Cultivar',
+];
 
 /**
  * Decisions a person can record on a validation document. The first three are
@@ -57,6 +63,25 @@ const TOKEN_PATTERN =
   /\d+(?:[.,]\d+)*(?:%|°[CF]?|[A-Za-z]+)?|[A-Za-z]+(?:['’][A-Za-z]+)*|[^\s]/gu;
 
 const isDeleted = (e) => e.status === 'deleted';
+
+/** Returns a cleaned plain object of non-empty attributes, or undefined if empty. */
+function cleanAttributes(attrs) {
+  if (!attrs || typeof attrs !== 'object' || Array.isArray(attrs)) return undefined;
+  const cleaned = {};
+  for (const [k, v] of Object.entries(attrs)) {
+    const key = String(k || '').trim();
+    if (!key || v === undefined || v === null) continue;
+    if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (trimmed) cleaned[key] = trimmed;
+    } else if (typeof v === 'number') {
+      if (Number.isFinite(v)) cleaned[key] = v;
+    } else if (typeof v === 'boolean') {
+      cleaned[key] = v;
+    }
+  }
+  return Object.keys(cleaned).length > 0 ? cleaned : undefined;
+}
 
 /** A person signed off: approved it, edited it, or added it by hand. */
 const isVerifiedSpan = (e) =>
@@ -200,11 +225,13 @@ function prepareSpans(text, textStart, entities, options, issues) {
       }
     }
 
+    const attrs = cleanAttributes(ent.attributes);
     candidates.push({
       start,
       end,
       label: normalizeLabel(ent.label),
       ...(ent.subtype ? { subtype: String(ent.subtype).trim() } : {}),
+      ...(attrs ? { attributes: attrs } : {}),
       text: text.slice(start, end),
       source: ent.source === 'human' ? 'human' : 'model',
       origin: ent.source === 'human' ? 'human' : 'model',
@@ -301,6 +328,7 @@ function buildAnnotatedRecords(documents, options = {}) {
           label: e.label,
           type: e.label,
           ...(e.subtype ? { subtype: e.subtype } : {}),
+          ...(e.attributes ? { attributes: e.attributes } : {}),
           text: e.text,
           source: e.source,
           verified: e.verified,
@@ -570,11 +598,13 @@ function buildValidatedRecords(documents) {
                   ? Number(decided.rejectedAnnotation.confidence)
                   : Number(orig.score ?? 1),
             };
+            const decidedAttrs = cleanAttributes(decided?.attributes);
             return {
               ...orig,
               text: decided.text,
               type: decided.label || orig.type,
               ...(decided.subtype ? { subtype: decided.subtype } : {}),
+              ...(decidedAttrs ? { attributes: decidedAttrs } : {}),
               start: Number(decided.start),
               end: Number(decided.end),
               sources: ['manual'],
@@ -593,6 +623,7 @@ function buildValidatedRecords(documents) {
             };
           }
 
+          const decidedAttrs = cleanAttributes(decided?.attributes);
           return {
             ...orig,
             // The corrected type is what a consumer reads; what the pipeline
@@ -602,14 +633,17 @@ function buildValidatedRecords(documents) {
             // the original.
             type: decided.label,
             ...(decided.subtype ? { subtype: decided.subtype } : {}),
+            ...(decidedAttrs ? { attributes: decidedAttrs } : {}),
             ...runnerUpOverlay(orig, decided.runnerUp || decided.originalLabel || orig.type),
             validation: { status, original_type: decided.originalLabel || orig.type },
           };
         }
 
+        const confirmedAttrs = cleanAttributes(decided?.attributes);
         return {
           ...orig,
           ...(decided?.subtype ? { subtype: decided.subtype } : {}),
+          ...(confirmedAttrs ? { attributes: confirmedAttrs } : {}),
           validation: { status },
         };
       });
@@ -636,10 +670,12 @@ function buildValidatedRecords(documents) {
         .sort((a, b) => a.start - b.start || a.end - b.end)
         .map((e) => {
           counts.added += 1;
+          const addedAttrs = cleanAttributes(e.attributes);
           return {
             text: e.text,
             type: e.label,
             ...(e.subtype ? { subtype: e.subtype } : {}),
+            ...(addedAttrs ? { attributes: addedAttrs } : {}),
             start: e.start,
             end: e.end,
             score: 1.0,

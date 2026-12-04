@@ -108,10 +108,10 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
 
   // Compute viewport-safe fixed coordinates anchored to the trigger button
   const positionStyle = useMemo(() => {
-    const width = 276;
-    const maxHeight = 340;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+    const width = Math.min(308, Math.max(240, vw - 20));
+    const maxHeight = 360;
     const pad = 10;
 
     if (!anchorRect) {
@@ -181,7 +181,7 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
         )}
       </div>
 
-      <div className="scroll-slim max-h-[290px] overflow-y-auto py-1" role="listbox">
+      <div className="scroll-slim max-h-[310px] overflow-y-auto py-1" role="listbox">
         {entries.length === 0 ? (
           <p className="px-3 py-3 text-[11.5px] text-ink-faint">
             No matching entity or subcategory.
@@ -255,13 +255,13 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
                           data-picker-subtype={`${type}::${sub.name}`}
                           title={sub.description}
                           onClick={() => onPick(type, sub.name)}
-                          className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11.5px] leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
+                          className={`flex w-full items-start gap-1.5 rounded px-2 py-1 text-left text-[11.5px] leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
                             isCurrentSub
                               ? 'bg-sheet font-medium text-ink shadow-2xs ring-1 ring-rule'
                               : 'text-ink-soft hover:bg-sheet hover:text-ink'
                           }`}
                         >
-                          <span className="min-w-0 flex-1 truncate">
+                          <span className="min-w-0 flex-1 break-words">
                             {formatSubtypeLabel(sub.name)}
                           </span>
                           {isCurrentSub && (

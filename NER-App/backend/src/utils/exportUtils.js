@@ -3,23 +3,51 @@
  */
 
 const CANONICAL_TYPES = [
-  'Agri_Equipment', 'Agri_Method', 'Agri_Pollution', 'Agri_Process', 'Agri_Waste',
-  'Chemical', 'Citation',
-  'Crop', 'Date_and_Time', 'Disease', 'Duration', 'Event', 'Field_Area',
-  'Food_Item', 'Fruit', 'Humidity', 'Location', 'ML_Model', 'Money',
-  'Natural_Disaster', 'Natural_Resource', 'Nutrient', 'Organism', 'Organization', 'Other',
-  'Other_Quantity', 'Person', 'Policy', 'Quantity', 'Rainfall', 'Season',
-  'Soil', 'Technology', 'Temp', 'Treatment', 'Vegetable', 'Weather'
+  'Agri_Waste',
+  'Agricultural infrastructure (AGFA)',
+  'Agricultural machinery (AGEQ)',
+  'Agricultural technologies (AGTE)',
+  'Crop',
+  'Cultivar (CUL)',
+  'Disease',
+  'Fertilizer',
+  'Field_Area',
+  'Hydrological phenomena (HYDPH)',
+  'InsectPest',
+  'Location (LOC)',
+  'Meteorological phenomena (METPH)',
+  'Money',
+  'Natural_Disaster',
+  'Natural Environment',
+  'Organization (ORG)',
+  'Other organisms (OTHER)',
+  'Other_Quantity',
+  'Part (PART)',
+  'Period (PER)',
+  'Person',
+  'Pesticide',
+  'Products (PRO)',
+  'Quantity',
+  'Rainfall',
+  'Symptom',
+  'Time (TIME)',
+  'Water bodies (WATBO)',
+  'Weather',
+  'Weed',
 ];
 
-const CANONICAL_MAP = Object.fromEntries(
-  CANONICAL_TYPES.map((t) => [t.toLowerCase().replace(/[\s_-]+/g, ''), t])
-);
+const CANONICAL_MAP = {
+  ...Object.fromEntries(
+    CANONICAL_TYPES.map((t) => [t.toLowerCase().replace(/[\s_/-]+/g, ''), t])
+  ),
+  variety: 'Cultivar (CUL)',
+  cultivar: 'Cultivar (CUL)',
+};
 
 function normalizeLabel(rawLabel) {
   if (!rawLabel) return 'Other';
   const clean = String(rawLabel).replace(/^[BI]-/i, '').trim();
-  const key = clean.toLowerCase().replace(/[\s_-]+/g, '');
+  const key = clean.toLowerCase().replace(/[\s_/-]+/g, '');
   return CANONICAL_MAP[key] || clean;
 }
 

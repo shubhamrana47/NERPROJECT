@@ -33,7 +33,13 @@ export function computeStatsLocal(segments) {
 export function sameSpans(a = [], b = []) {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
-    if (a[i].start !== b[i].start || a[i].end !== b[i].end || a[i].label !== b[i].label) {
+    if (
+      a[i].start !== b[i].start ||
+      a[i].end !== b[i].end ||
+      a[i].label !== b[i].label ||
+      (a[i].subtype || '') !== (b[i].subtype || '') ||
+      JSON.stringify(a[i].attributes || null) !== JSON.stringify(b[i].attributes || null)
+    ) {
       return false;
     }
   }
