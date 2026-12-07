@@ -239,11 +239,13 @@ test('UI renders all 31 entities strictly A-Z with subcategory dropdowns only on
   // Verify all 31 entity cards render in strict A-Z order inside a compact 2-column grid
   const gridContainer = palette.querySelector('[data-testid="entity-grid-container"]');
   assert.ok(gridContainer, 'Entity grid container must be present');
-  assert.ok(gridContainer.className.includes('p-1.5'), 'Entity grid container uses reduced padding');
+  assert.ok(gridContainer.className.includes('px-4'), 'Entity grid container has wider horizontal padding');
+  assert.ok(gridContainer.className.includes('py-1'), 'Entity grid container uses reduced vertical padding');
   const entityGrid = palette.querySelector('[data-testid="alphabetical-entity-grid"]');
   assert.ok(entityGrid, 'Alphabetical entity grid must be present');
   assert.ok(entityGrid.className.includes('grid-cols-2'), 'Entity grid keeps two-column layout');
-  assert.ok(entityGrid.className.includes('gap-1'), 'Entity grid uses compact gap');
+  assert.ok(entityGrid.className.includes('gap-x-2'), 'Entity grid uses wider horizontal gap');
+  assert.ok(entityGrid.className.includes('gap-y-1'), 'Entity grid uses compact vertical gap');
 
   const cardButtons = [...palette.querySelectorAll('[data-entity-card]')];
   assert.equal(cardButtons.length, 31, 'All 31 entity cards render');
