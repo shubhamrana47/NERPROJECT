@@ -14,12 +14,11 @@ import { getEntitySubtypes, SUBSUMED_ENTITY_TYPES } from '../utils/entitySubtype
 import {
   getAllowedAttributes,
   getAttributeDefinition,
+  isValidAttributeValue,
   formatAttributeLabel,
   formatAttributeOption,
   cleanAttributes,
 } from '../utils/entityAttributes.js';
-
-const CUSTOM_OPTION_VALUE = '__custom__';
 
 /**
  * Entity card component:
@@ -58,7 +57,7 @@ function EntityCard({
           })
         }
         onMouseLeave={() => onHover?.(null)}
-        className={`group relative flex flex-col justify-between rounded-md border px-1.5 py-1 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${
+        className={`group relative flex flex-col justify-between rounded-md border px-1.5 py-0.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${
           armed
             ? 'border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
             : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/80 shadow-2xs'
@@ -115,7 +114,7 @@ function EntityCard({
           })
         }
         onMouseLeave={() => onHover?.(null)}
-        className="flex min-w-0 flex-1 flex-col justify-between px-1.5 py-1 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
+        className="flex min-w-0 flex-1 flex-col justify-between px-1.5 py-0.5 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
         aria-label={desc ? `${formatted}: ${desc}` : formatted}
       >
         <div className="flex items-center justify-between gap-1 w-full">
@@ -154,7 +153,7 @@ function EntityCard({
           const cardRect = e.currentTarget.parentElement.getBoundingClientRect();
           onToggleDropdown(type, cardRect);
         }}
-        className={`flex shrink-0 items-center justify-center border-l px-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
+        className={`flex shrink-0 items-center justify-center border-l px-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
           isOpen
             ? 'border-slate-300 bg-slate-900 text-white'
             : 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100 hover:text-slate-900'
@@ -170,28 +169,19 @@ function EntityCard({
 
 /**
  * Single optional attribute control rendered inside the Attributes tab.
- * Supports enum (strict dropdown), enum_or_other (dropdown + custom input),
- * number, and text fields from final_entity_schema_config.json.
+ * Every attribute renders as a strict fixed-option dropdown so users only
+ * select from predefined values, maintaining certainty across annotations.
  */
 function AttributeField({ attrKey, def, value, onChange }) {
-  const [customMode, setCustomMode] = useState(false);
   const label = formatAttributeLabel(attrKey);
   const id = `attr-field-${attrKey}`;
 
   const presetValues = Array.isArray(def?.values) ? def.values : [];
-  const hasValue = value !== undefined && value !== null && String(value) !== '';
-  const isPresetValue = hasValue && presetValues.includes(String(value));
+  const hasValidValue = isValidAttributeValue(attrKey, value);
+  const selectedValue = hasValidValue ? String(value) : '';
 
-  useEffect(() => {
-    if (def?.kind === 'enum_or_other') {
-      setCustomMode(hasValue && !isPresetValue);
-    } else {
-      setCustomMode(false);
-    }
-  }, [attrKey, def?.kind, hasValue, isPresetValue]);
-
-  const inputBaseClass =
-    'w-full rounded-md border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink transition-colors focus:border-ink focus:outline-none';
+  const selectClass =
+    'w-full rounded-md border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink transition-colors focus:border-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink';
 
   return (
     <div className="space-y-1">
@@ -199,13 +189,10 @@ function AttributeField({ attrKey, def, value, onChange }) {
         <label htmlFor={id} className="text-[12px] font-medium text-ink">
           {label}
         </label>
-        {hasValue && (
+        {hasValidValue && (
           <button
             type="button"
-            onClick={() => {
-              setCustomMode(false);
-              onChange(attrKey, undefined);
-            }}
+            onClick={() => onChange(attrKey, undefined)}
             className="text-[11px] text-ink-faint transition hover:text-hand"
           >
             Clear
@@ -213,95 +200,27 @@ function AttributeField({ attrKey, def, value, onChange }) {
         )}
       </div>
 
-      {def?.kind === 'enum' && (
-        <select
-          id={id}
-          data-attr-input={attrKey}
-          value={hasValue ? String(value) : ''}
-          onChange={(e) => onChange(attrKey, e.target.value || undefined)}
-          className={inputBaseClass}
-        >
-          <option value="">None (optional)</option>
-          {presetValues.map((opt) => (
-            <option key={opt} value={opt}>
-              {formatAttributeOption(opt)}
-            </option>
-          ))}
-        </select>
-      )}
-
-      {def?.kind === 'enum_or_other' && (
-        <div className="space-y-1.5">
-          <select
-            id={id}
-            data-attr-input={attrKey}
-            value={customMode ? CUSTOM_OPTION_VALUE : isPresetValue ? String(value) : ''}
-            onChange={(e) => {
-              const v = e.target.value;
-              if (v === CUSTOM_OPTION_VALUE) {
-                setCustomMode(true);
-                if (isPresetValue) onChange(attrKey, undefined);
-              } else {
-                setCustomMode(false);
-                onChange(attrKey, v || undefined);
-              }
-            }}
-            className={inputBaseClass}
-          >
-            <option value="">None (optional)</option>
-            {presetValues.map((opt) => (
-              <option key={opt} value={opt}>
-                {formatAttributeOption(opt)}
-              </option>
-            ))}
-            <option value={CUSTOM_OPTION_VALUE}>Other (custom value)…</option>
-          </select>
-
-          {customMode && (
-            <input
-              type="text"
-              data-attr-custom-input={attrKey}
-              value={hasValue ? String(value) : ''}
-              onChange={(e) => onChange(attrKey, e.target.value || undefined)}
-              placeholder={`Enter custom ${label.toLowerCase()}`}
-              className={inputBaseClass}
-            />
-          )}
-        </div>
-      )}
-
-      {def?.kind === 'number' && (
-        <input
-          id={id}
-          data-attr-input={attrKey}
-          type="number"
-          step="any"
-          value={hasValue ? String(value) : ''}
-          onChange={(e) => {
-            const raw = e.target.value;
-            if (raw === '') {
-              onChange(attrKey, undefined);
-            } else {
-              const num = Number(raw);
-              onChange(attrKey, Number.isNaN(num) ? undefined : num);
-            }
-          }}
-          placeholder="Optional number"
-          className={inputBaseClass}
-        />
-      )}
-
-      {def?.kind === 'text' && (
-        <input
-          id={id}
-          data-attr-input={attrKey}
-          type="text"
-          value={hasValue ? String(value) : ''}
-          onChange={(e) => onChange(attrKey, e.target.value || undefined)}
-          placeholder={`Optional ${label.toLowerCase()}`}
-          className={inputBaseClass}
-        />
-      )}
+      <select
+        id={id}
+        data-attr-input={attrKey}
+        value={selectedValue}
+        onChange={(e) => {
+          const next = e.target.value;
+          if (!next) {
+            onChange(attrKey, undefined);
+          } else if (isValidAttributeValue(attrKey, next)) {
+            onChange(attrKey, next);
+          }
+        }}
+        className={selectClass}
+      >
+        <option value="">None (optional)</option>
+        {presetValues.map((opt) => (
+          <option key={opt} value={opt}>
+            {formatAttributeOption(opt)}
+          </option>
+        ))}
+      </select>
     </div>
   );
 }
@@ -894,15 +813,18 @@ export default function EntityPaletteSidebar({
           </div>
         </div>
       ) : (
-        <div className="scroll-slim flex-1 overflow-y-auto p-2.5">
+        <div
+          data-testid="entity-grid-container"
+          className="scroll-slim flex-1 overflow-y-auto p-1.5"
+        >
           {displayedEntities.length > 0 ? (
             <div>
               {matches && (
-                <div className="mb-2 text-[12px] font-semibold text-slate-700">
+                <div className="mb-1.5 px-0.5 text-[12px] font-semibold text-slate-700">
                   Search Results ({matches.length})
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-1.5" data-testid="alphabetical-entity-grid">
+              <div className="grid grid-cols-2 gap-1" data-testid="alphabetical-entity-grid">
                 {displayedEntities.map((type) => renderCard(type))}
               </div>
             </div>

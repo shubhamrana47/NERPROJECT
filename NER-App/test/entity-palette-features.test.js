@@ -47,6 +47,7 @@ const {
   ATTRIBUTE_DEFINITIONS,
   ENTITY_ALLOWED_ATTRIBUTES,
   getAllowedAttributes,
+  isValidAttributeValue,
   cleanAttributes,
 } = bundleModule(path.join('utils', 'entityAttributes.js'), 'entityAttributes.cjs');
 
@@ -181,6 +182,20 @@ test('attribute schema matches final_entity_schema_config.json', () => {
   assert.deepEqual(getAllowedAttributes('Meteorological phenomena (METPH)'), []);
   assert.equal(cleanAttributes({ polarity: 'positive', empty: '', nil: null }).polarity, 'positive');
   assert.equal(cleanAttributes({ a: '', b: null }), undefined);
+
+  // Every attribute must be a fixed enum with predefined options (no free-text or custom input)
+  for (const [attrKey, def] of Object.entries(ATTRIBUTE_DEFINITIONS)) {
+    assert.equal(def.kind, 'enum', `Attribute "${attrKey}" must use fixed kind="enum"`);
+    assert.ok(
+      Array.isArray(def.values) && def.values.length > 0,
+      `Attribute "${attrKey}" must define non-empty fixed dropdown values`
+    );
+  }
+  assert.equal(isValidAttributeValue('temporal_scope', 'kharif'), true);
+  assert.equal(isValidAttributeValue('temporal_scope', 'arbitrary_free_text'), false);
+  assert.equal(isValidAttributeValue('resistance_trait', 'drought_tolerant'), true);
+  assert.equal(isValidAttributeValue('crop_subtype', 'basmati'), true);
+  assert.equal(isValidAttributeValue('crop_subtype', '__custom__'), false);
 });
 
 test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations work with new entity types', () => {
@@ -221,7 +236,15 @@ test('UI renders all 31 entities strictly A-Z with subcategory dropdowns only on
   );
   assert.ok(palette, 'Entity labels sidebar must be present');
 
-  // Verify all 31 entity cards render in strict A-Z order
+  // Verify all 31 entity cards render in strict A-Z order inside a compact 2-column grid
+  const gridContainer = palette.querySelector('[data-testid="entity-grid-container"]');
+  assert.ok(gridContainer, 'Entity grid container must be present');
+  assert.ok(gridContainer.className.includes('p-1.5'), 'Entity grid container uses reduced padding');
+  const entityGrid = palette.querySelector('[data-testid="alphabetical-entity-grid"]');
+  assert.ok(entityGrid, 'Alphabetical entity grid must be present');
+  assert.ok(entityGrid.className.includes('grid-cols-2'), 'Entity grid keeps two-column layout');
+  assert.ok(entityGrid.className.includes('gap-1'), 'Entity grid uses compact gap');
+
   const cardButtons = [...palette.querySelectorAll('[data-entity-card]')];
   assert.equal(cardButtons.length, 31, 'All 31 entity cards render');
   const renderedTypes = cardButtons.map((b) => b.getAttribute('data-entity-card'));
@@ -274,6 +297,16 @@ test('UI renders all 31 entities strictly A-Z with subcategory dropdowns only on
   const attrPanel = palette.querySelector('[data-testid="entity-attributes-panel"]');
   assert.ok(attrPanel, 'Attributes panel renders inside Entity labels sidebar');
   assert.ok(attrPanel.textContent.toLowerCase().includes('optional'), 'Clarifies attributes are optional');
+
+  // Every rendered attribute control must be a fixed <select> with no free-text <input> or custom option
+  const attrInputs = [...attrPanel.querySelectorAll('[data-attr-input]')];
+  assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All Crop attributes render');
+  attrInputs.forEach((el) => {
+    assert.equal(el.tagName, 'SELECT', `Attribute ${el.getAttribute('data-attr-input')} must be a <select>`);
+    const optionValues = [...el.querySelectorAll('option')].map((o) => o.value);
+    assert.ok(!optionValues.includes('__custom__'), 'No custom free-text option allowed');
+  });
+  assert.equal(attrPanel.querySelectorAll('input').length, 0, 'No free-text or number <input> elements in Attributes panel');
 
   const polaritySelect = attrPanel.querySelector('[data-attr-input="polarity"]');
   assert.ok(polaritySelect, 'Polarity dropdown renders for Crop');

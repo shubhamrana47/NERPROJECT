@@ -1,6 +1,7 @@
 /**
- * Entity attribute schema loaded strictly from final_entity_schema_config.json.
+ * Entity attribute schema with strictly fixed dropdown options for every attribute.
  * Attributes are optional key-value metadata attached to tagged entity spans.
+ * All attributes use closed enum option lists to maintain annotation certainty.
  */
 
 export const ATTRIBUTE_DEFINITIONS = {
@@ -57,16 +58,59 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "probability": {
-    "kind": "text"
+    "kind": "enum",
+    "values": [
+      "very_low",
+      "low",
+      "moderate",
+      "high",
+      "very_high",
+      "unlikely",
+      "possible",
+      "likely",
+      "very_likely",
+      "certain"
+    ]
   },
   "value": {
-    "kind": "number"
+    "kind": "enum",
+    "values": [
+      "zero",
+      "trace",
+      "low",
+      "moderate",
+      "high",
+      "very_high",
+      "below_normal",
+      "normal",
+      "above_normal",
+      "exact",
+      "approximate"
+    ]
   },
   "min": {
-    "kind": "number"
+    "kind": "enum",
+    "values": [
+      "zero",
+      "very_low",
+      "low",
+      "below_normal",
+      "normal",
+      "moderate",
+      "high"
+    ]
   },
   "max": {
-    "kind": "number"
+    "kind": "enum",
+    "values": [
+      "low",
+      "moderate",
+      "normal",
+      "above_normal",
+      "high",
+      "very_high",
+      "extreme"
+    ]
   },
   "operator": {
     "kind": "enum",
@@ -80,7 +124,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "unit": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "kg",
       "g",
@@ -106,7 +150,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "per_unit": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "acre",
       "ha",
@@ -139,10 +183,39 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "temporal_scope": {
-    "kind": "text"
+    "kind": "enum",
+    "values": [
+      "past",
+      "current",
+      "upcoming",
+      "short_term",
+      "medium_term",
+      "seasonal",
+      "kharif",
+      "rabi",
+      "zaid",
+      "pre_monsoon",
+      "monsoon",
+      "post_monsoon",
+      "winter",
+      "summer"
+    ]
   },
   "spatial_scope": {
-    "kind": "text"
+    "kind": "enum",
+    "values": [
+      "field_level",
+      "farm_level",
+      "local",
+      "block_level",
+      "district_level",
+      "regional",
+      "state_level",
+      "agro_climatic_zone",
+      "isolated_places",
+      "scattered_places",
+      "widespread"
+    ]
   },
   "crop_group": {
     "kind": "enum",
@@ -185,7 +258,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "crop_subtype": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "desi",
       "kabuli",
@@ -207,7 +280,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "physical_damage_loss": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "lodging",
       "shattering",
@@ -237,10 +310,23 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "resistance_trait": {
-    "kind": "text"
+    "kind": "enum",
+    "values": [
+      "disease_resistant",
+      "pest_resistant",
+      "drought_tolerant",
+      "heat_tolerant",
+      "cold_tolerant",
+      "salinity_tolerant",
+      "waterlogging_tolerant",
+      "lodging_resistant",
+      "shattering_resistant",
+      "herbicide_tolerant",
+      "stress_tolerant"
+    ]
   },
   "formulation_type": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "EC",
       "WG",
@@ -264,7 +350,25 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "chemical_class": {
-    "kind": "text"
+    "kind": "enum",
+    "values": [
+      "organophosphate",
+      "synthetic_pyrethroid",
+      "neonicotinoid",
+      "carbamate",
+      "diamide",
+      "triazole",
+      "strobilurin",
+      "benzimidazole",
+      "dithiocarbamate",
+      "copper_based",
+      "sulphur_based",
+      "biopesticide",
+      "growth_regulator",
+      "sulfonylurea",
+      "dinitroaniline",
+      "chloroacetamide"
+    ]
   },
   "origin_type": {
     "kind": "enum",
@@ -302,7 +406,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "carrier_medium": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "water",
       "dry_sand",
@@ -333,10 +437,18 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "etl_threshold": {
-    "kind": "text"
+    "kind": "enum",
+    "values": [
+      "below_etl",
+      "at_etl",
+      "above_etl",
+      "low_incidence",
+      "moderate_incidence",
+      "high_incidence"
+    ]
   },
   "behavior_resistance": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "gregarious",
       "insecticide_resistance",
@@ -345,10 +457,21 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "causal_agent": {
-    "kind": "text"
+    "kind": "enum",
+    "values": [
+      "fungus",
+      "bacteria",
+      "virus",
+      "phytoplasma",
+      "nematode",
+      "oomycete",
+      "abiotic_stress",
+      "nutrient_deficiency",
+      "unknown"
+    ]
   },
   "soil_texture": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "light_textured",
       "calcareous",
@@ -359,7 +482,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "soil_fertility_status": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "medium_fertility",
       "potassium_deficient",
@@ -395,7 +518,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "cropping_system": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "paddy_based",
       "intercropping",
@@ -405,7 +528,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "application_method": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "foliar_spray",
       "broadcast",
@@ -431,7 +554,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ]
   },
   "quality_metric": {
-    "kind": "enum_or_other",
+    "kind": "enum",
     "values": [
       "grain_yield",
       "milling_quality",
@@ -666,6 +789,13 @@ export function getAllowedAttributes(entityType) {
 
 export function getAttributeDefinition(attrKey) {
   return ATTRIBUTE_DEFINITIONS[attrKey] || null;
+}
+
+export function isValidAttributeValue(attrKey, val) {
+  if (val === undefined || val === null || val === '') return false;
+  const def = ATTRIBUTE_DEFINITIONS[attrKey];
+  if (!def || !Array.isArray(def.values)) return false;
+  return def.values.includes(String(val));
 }
 
 export function formatAttributeLabel(attrKey) {
