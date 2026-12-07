@@ -57,7 +57,7 @@ function EntityCard({
           })
         }
         onMouseLeave={() => onHover?.(null)}
-        className={`group relative flex flex-col justify-between rounded-md border px-2.5 py-px text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${
+        className={`group relative flex flex-col justify-between rounded-md border px-3 py-1.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${
           armed
             ? 'border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
             : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/80 shadow-2xs'
@@ -71,13 +71,13 @@ function EntityCard({
             aria-hidden="true"
           />
           {shortcut && (
-            <span className="rounded border border-slate-200 bg-slate-50 px-1 py-0 font-mono text-[9.5px] leading-tight font-medium text-slate-600">
+            <span className="rounded border border-slate-200 bg-slate-50 px-1 py-px font-mono text-[10px] leading-tight font-medium text-slate-600">
               {shortcut}
             </span>
           )}
         </div>
 
-        <div className="mt-0 flex items-baseline justify-between gap-1.5 w-full leading-tight">
+        <div className="mt-1 flex items-baseline justify-between gap-2 w-full leading-snug">
           <span className="truncate text-[12px] font-medium text-slate-800 group-hover:text-black">
             {formatted}
           </span>
@@ -114,7 +114,7 @@ function EntityCard({
           })
         }
         onMouseLeave={() => onHover?.(null)}
-        className="flex min-w-0 flex-1 flex-col justify-between px-2.5 py-px text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
+        className="flex min-w-0 flex-1 flex-col justify-between px-3 py-1.5 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
         aria-label={desc ? `${formatted}: ${desc}` : formatted}
       >
         <div className="flex items-center justify-between gap-1 w-full">
@@ -124,13 +124,13 @@ function EntityCard({
             aria-hidden="true"
           />
           {shortcut && (
-            <span className="rounded border border-slate-200 bg-slate-50 px-1 py-0 font-mono text-[9.5px] leading-tight font-medium text-slate-600">
+            <span className="rounded border border-slate-200 bg-slate-50 px-1 py-px font-mono text-[10px] leading-tight font-medium text-slate-600">
               {shortcut}
             </span>
           )}
         </div>
 
-        <div className="mt-0 flex items-baseline justify-between gap-1.5 w-full leading-tight">
+        <div className="mt-1 flex items-baseline justify-between gap-2 w-full leading-snug">
           <span className="truncate text-[12px] font-medium text-slate-800 group-hover:text-black">
             {formatted}
           </span>
@@ -153,7 +153,7 @@ function EntityCard({
           const cardRect = e.currentTarget.parentElement.getBoundingClientRect();
           onToggleDropdown(type, cardRect);
         }}
-        className={`flex shrink-0 items-center justify-center border-l px-2 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
+        className={`flex shrink-0 items-center justify-center border-l px-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
           isOpen
             ? 'border-slate-300 bg-slate-900 text-white'
             : 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100 hover:text-slate-900'
@@ -815,16 +815,16 @@ export default function EntityPaletteSidebar({
       ) : (
         <div
           data-testid="entity-grid-container"
-          className="scroll-slim flex-1 overflow-y-auto px-4 py-1"
+          className="scroll-slim flex-1 overflow-y-auto px-4 py-1.5"
         >
           {displayedEntities.length > 0 ? (
             <div>
               {matches && (
-                <div className="mb-1 px-0.5 text-[12px] font-semibold text-slate-700">
+                <div className="mb-1.5 px-0.5 text-[12px] font-semibold text-slate-700">
                   Search Results ({matches.length})
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-x-2 gap-y-1" data-testid="alphabetical-entity-grid">
+              <div className="grid grid-cols-2 gap-x-3 gap-y-2" data-testid="alphabetical-entity-grid">
                 {displayedEntities.map((type) => renderCard(type))}
               </div>
             </div>
