@@ -181,19 +181,19 @@ function AttributeField({ attrKey, def, value, onChange }) {
   const selectedValue = hasValidValue ? String(value) : '';
 
   const selectClass =
-    'w-full rounded-md border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink transition-colors focus:border-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink';
+    'w-full min-w-0 rounded-md border border-rule bg-sheet px-2 py-1.5 text-[12px] text-ink transition-colors focus:border-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink';
 
   return (
-    <div className="space-y-1">
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={id} className="text-[12px] font-medium text-ink">
+    <div className="min-w-0 space-y-1">
+      <div className="flex items-center justify-between gap-1.5">
+        <label htmlFor={id} title={label} className="truncate text-[12px] font-medium text-ink">
           {label}
         </label>
         {hasValidValue && (
           <button
             type="button"
             onClick={() => onChange(attrKey, undefined)}
-            className="text-[11px] text-ink-faint transition hover:text-hand"
+            className="shrink-0 text-[11px] text-ink-faint transition hover:text-hand"
           >
             Clear
           </button>
@@ -771,7 +771,7 @@ export default function EntityPaletteSidebar({
           </div>
 
           {allowedAttrs.length > 0 ? (
-            <div className="mt-3 space-y-2.5">
+            <div data-testid="entity-attributes-grid" className="mt-3 grid grid-cols-2 gap-x-2.5 gap-y-2.5">
               {allowedAttrs.map((attrKey) => {
                 const def = getAttributeDefinition(attrKey);
                 if (!def) return null;

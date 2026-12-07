@@ -299,6 +299,9 @@ test('UI renders all 31 entities strictly A-Z with subcategory dropdowns only on
   const attrPanel = palette.querySelector('[data-testid="entity-attributes-panel"]');
   assert.ok(attrPanel, 'Attributes panel renders inside Entity labels sidebar');
   assert.ok(attrPanel.textContent.toLowerCase().includes('optional'), 'Clarifies attributes are optional');
+  const attrGrid = attrPanel.querySelector('[data-testid="entity-attributes-grid"]');
+  assert.ok(attrGrid, 'Attributes grid renders inside Attributes panel');
+  assert.ok(attrGrid.className.includes('grid-cols-2'), 'Each attribute field takes 50% width in a 2-column grid');
 
   // Every rendered attribute control must be a fixed <select> with no free-text <input> or custom option
   const attrInputs = [...attrPanel.querySelectorAll('[data-attr-input]')];
