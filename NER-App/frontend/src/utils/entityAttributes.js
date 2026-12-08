@@ -40,8 +40,6 @@ export const ATTRIBUTE_DEFINITIONS = {
       "mild",
       "moderate",
       "severe",
-      "heavy",
-      "above_etl",
       "yellow",
       "orange",
       "red"
@@ -182,51 +180,11 @@ export const ATTRIBUTE_DEFINITIONS = {
       "dimension"
     ]
   },
-  "temporal_scope": {
-    "kind": "enum",
-    "values": [
-      "past",
-      "current",
-      "upcoming",
-      "short_term",
-      "medium_term",
-      "seasonal",
-      "kharif",
-      "rabi",
-      "zaid",
-      "pre_monsoon",
-      "monsoon",
-      "post_monsoon",
-      "winter",
-      "summer"
-    ]
-  },
-  "spatial_scope": {
-    "kind": "enum",
-    "values": [
-      "field_level",
-      "farm_level",
-      "local",
-      "block_level",
-      "district_level",
-      "regional",
-      "state_level",
-      "agro_climatic_zone",
-      "isolated_places",
-      "scattered_places",
-      "widespread"
-    ]
-  },
   "crop_group": {
     "kind": "enum",
     "values": [
-      "cereal",
-      "oilseed",
       "pulse",
-      "fodder",
-      "cash_crop",
-      "vegetable",
-      "fruit"
+      "fodder"
     ]
   },
   "water_regime": {
@@ -251,23 +209,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "values": [
       "plant_crop",
       "ratoon_crop",
-      "spring",
-      "autumn",
-      "intercrop",
       "succeeding_crop"
-    ]
-  },
-  "crop_subtype": {
-    "kind": "enum",
-    "values": [
-      "desi",
-      "kabuli",
-      "durum",
-      "non_bt",
-      "canola",
-      "basmati",
-      "evergreen",
-      "hybrid"
     ]
   },
   "propagule_type": {
@@ -275,8 +217,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "values": [
       "seed",
       "seedling",
-      "cane_sett",
-      "seed_cane"
+      "cane_sett"
     ]
   },
   "physical_damage_loss": {
@@ -288,16 +229,14 @@ export const ATTRIBUTE_DEFINITIONS = {
       "shedding",
       "mechanical_injury",
       "denudation",
-      "stunting",
-      "delayed_maturity"
+      "stunting"
     ]
   },
   "purity_status": {
     "kind": "enum",
     "values": [
       "true_to_type",
-      "off_type",
-      "weed_free"
+      "off_type"
     ]
   },
   "maturity_group": {
@@ -330,7 +269,6 @@ export const ATTRIBUTE_DEFINITIONS = {
     "values": [
       "EC",
       "WG",
-      "WDG",
       "WP",
       "SC",
       "SG",
@@ -338,13 +276,10 @@ export const ATTRIBUTE_DEFINITIONS = {
       "SE",
       "DF",
       "GR",
-      "G",
       "DC",
       "SP",
-      "granules",
       "encapsulated",
       "ester",
-      "talc_based",
       "solution",
       "paint"
     ]
@@ -373,11 +308,9 @@ export const ATTRIBUTE_DEFINITIONS = {
   "origin_type": {
     "kind": "enum",
     "values": [
-      "synthetic_chemical",
       "botanical_biopesticide",
       "microbial_biopesticide",
       "bio_fertilizer",
-      "organic_manure",
       "mineral_amendment"
     ]
   },
@@ -397,32 +330,18 @@ export const ATTRIBUTE_DEFINITIONS = {
   "target_spectrum": {
     "kind": "enum",
     "values": [
-      "antifungal",
       "antibacterial",
       "disinfectant",
-      "broadleaf_weed",
-      "grassy_weed",
       "broad_spectrum"
     ]
   },
   "carrier_medium": {
     "kind": "enum",
     "values": [
-      "water",
       "dry_sand",
       "moist_sand",
       "talc",
-      "soil",
       "kerosenized_water"
-    ]
-  },
-  "nutrient_tier": {
-    "kind": "enum",
-    "values": [
-      "primary_macro",
-      "secondary_macro",
-      "micronutrient",
-      "organic_bio"
     ]
   },
   "life_stage": {
@@ -436,17 +355,6 @@ export const ATTRIBUTE_DEFINITIONS = {
       "adult"
     ]
   },
-  "etl_threshold": {
-    "kind": "enum",
-    "values": [
-      "below_etl",
-      "at_etl",
-      "above_etl",
-      "low_incidence",
-      "moderate_incidence",
-      "high_incidence"
-    ]
-  },
   "behavior_resistance": {
     "kind": "enum",
     "values": [
@@ -456,55 +364,12 @@ export const ATTRIBUTE_DEFINITIONS = {
       "patchy_infestation"
     ]
   },
-  "causal_agent": {
-    "kind": "enum",
-    "values": [
-      "fungus",
-      "bacteria",
-      "virus",
-      "phytoplasma",
-      "nematode",
-      "oomycete",
-      "abiotic_stress",
-      "nutrient_deficiency",
-      "unknown"
-    ]
-  },
-  "soil_texture": {
-    "kind": "enum",
-    "values": [
-      "light_textured",
-      "calcareous",
-      "sandy_loam",
-      "clay",
-      "loam",
-      "generic_soil"
-    ]
-  },
-  "soil_fertility_status": {
-    "kind": "enum",
-    "values": [
-      "medium_fertility",
-      "potassium_deficient",
-      "sulphur_deficient",
-      "nutrient_deficient"
-    ]
-  },
   "moisture_state": {
     "kind": "enum",
     "values": [
       "deficit",
       "optimum",
-      "excess",
-      "waterlogged"
-    ]
-  },
-  "agronomic_suitability": {
-    "kind": "enum",
-    "values": [
-      "favourable",
-      "unfavourable",
-      "ideal"
+      "excess"
     ]
   },
   "weed_type": {
@@ -521,25 +386,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "values": [
       "paddy_based",
-      "intercropping",
-      "ratoon_system",
-      "crop_rotation",
-      "zero_till_residue"
-    ]
-  },
-  "application_method": {
-    "kind": "enum",
-    "values": [
-      "foliar_spray",
-      "broadcast",
-      "drill",
-      "whorl_spot_application",
-      "soil_drench",
-      "trunk_paint",
-      "seed_treatment",
-      "stapling_cards",
-      "manual_roguing",
-      "burying"
+      "crop_rotation"
     ]
   },
   "equipment_role": {
@@ -570,8 +417,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "values": [
       "biocontrol_parasitoid",
       "biocontrol_host",
-      "bio_inoculant",
-      "wild_organism"
+      "bio_inoculant"
     ]
   }
 };
@@ -583,39 +429,30 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "water_regime",
     "sowing_window",
     "planting_cycle",
-    "crop_subtype",
     "propagule_type",
     "physical_damage_loss",
-    "purity_status",
-    "temporal_scope",
-    "spatial_scope"
+    "purity_status"
   ],
   "Cultivar (CUL)": [
     "polarity",
     "maturity_group",
     "resistance_trait",
     "water_regime",
-    "sowing_window",
-    "crop_subtype",
-    "temporal_scope",
-    "spatial_scope"
+    "sowing_window"
   ],
   "Part (PART)": [
     "physical_damage_loss",
     "severity"
   ],
   "Period (PER)": [
-    "direction",
-    "temporal_scope"
+    "direction"
   ],
   "Products (PRO)": [
     "quality_metric",
-    "direction",
-    "temporal_scope"
+    "direction"
   ],
   "Agri_Waste": [
-    "polarity",
-    "temporal_scope"
+    "polarity"
   ],
   "Pesticide": [
     "polarity",
@@ -624,87 +461,64 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "origin_type",
     "application_timing",
     "target_spectrum",
-    "carrier_medium",
-    "temporal_scope",
-    "spatial_scope"
+    "carrier_medium"
   ],
   "Fertilizer": [
     "polarity",
     "direction",
-    "nutrient_tier",
     "origin_type",
-    "application_timing",
-    "temporal_scope",
-    "spatial_scope"
+    "application_timing"
   ],
   "Agricultural technologies (AGTE)": [
     "polarity",
     "intensity",
     "cropping_system",
-    "application_method",
-    "application_timing",
-    "temporal_scope",
-    "spatial_scope"
+    "application_timing"
   ],
   "Agricultural machinery (AGEQ)": [
-    "equipment_role",
-    "spatial_scope"
+    "equipment_role"
   ],
   "Agricultural infrastructure (AGFA)": [
-    "moisture_state",
-    "spatial_scope"
+    "moisture_state"
   ],
   "InsectPest": [
     "severity",
     "intensity",
     "certainty",
     "life_stage",
-    "etl_threshold",
-    "behavior_resistance",
-    "temporal_scope",
-    "spatial_scope"
+    "behavior_resistance"
   ],
   "Disease": [
     "severity",
     "certainty",
     "probability",
-    "direction",
-    "causal_agent",
-    "temporal_scope",
-    "spatial_scope"
+    "direction"
   ],
   "Symptom": [
     "severity",
     "intensity",
-    "certainty",
-    "temporal_scope"
+    "certainty"
   ],
   "Weed": [
     "weed_type",
     "intensity",
     "severity",
-    "polarity",
-    "purity_status"
+    "polarity"
   ],
   "Other organisms (OTHER)": [
     "functional_role",
-    "life_stage",
-    "temporal_scope"
+    "life_stage"
   ],
   "Weather": [
+    "polarity",
     "certainty",
-    "probability",
-    "agronomic_suitability",
-    "temporal_scope",
-    "spatial_scope"
+    "probability"
   ],
   "Natural_Disaster": [
     "intensity",
     "severity",
     "certainty",
-    "probability",
-    "temporal_scope",
-    "spatial_scope"
+    "probability"
   ],
   "Rainfall": [
     "value",
@@ -714,16 +528,12 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "intensity",
     "certainty",
     "probability",
-    "direction",
-    "temporal_scope",
-    "spatial_scope"
+    "direction"
   ],
   "Hydrological phenomena (HYDPH)": [
     "intensity",
     "severity",
-    "polarity",
-    "moisture_state",
-    "temporal_scope"
+    "polarity"
   ],
   "Natural Environment": [
     "value",
@@ -734,15 +544,10 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "intensity",
     "certainty",
     "polarity",
-    "soil_texture",
-    "soil_fertility_status",
-    "moisture_state",
-    "temporal_scope",
-    "spatial_scope"
+    "moisture_state"
   ],
   "Water bodies (WATBO)": [
-    "moisture_state",
-    "spatial_scope"
+    "moisture_state"
   ],
   "Quantity": [
     "value",
@@ -764,8 +569,7 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "measurement_type"
   ],
   "Field_Area": [
-    "water_regime",
-    "spatial_scope"
+    "water_regime"
   ],
   "Location (LOC)": [
     "polarity"

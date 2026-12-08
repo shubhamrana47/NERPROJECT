@@ -162,8 +162,8 @@ test('only the 7 hierarchical parents from FINAL_ENTITY_TABLE.docx have subcateg
   assert.deepEqual(getEntitySubtypes('Location (LOC)'), []);
 });
 
-test('attribute schema matches final_entity_schema_config.json', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 46, '46 attribute definitions');
+test('attribute schema reflects cleaned 36-attribute schema (Sections 4.1 & 4.2 applied)', () => {
+  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 36, '36 attribute definitions');
   assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 30, '30 entities configured with attributes');
 
   assert.deepEqual(getAllowedAttributes('Crop'), [
@@ -172,16 +172,32 @@ test('attribute schema matches final_entity_schema_config.json', () => {
     'water_regime',
     'sowing_window',
     'planting_cycle',
-    'crop_subtype',
     'propagule_type',
     'physical_damage_loss',
     'purity_status',
-    'temporal_scope',
-    'spatial_scope',
   ]);
+  assert.deepEqual(getAllowedAttributes('Weather'), ['polarity', 'certainty', 'probability']);
+  assert.ok(!getAllowedAttributes('Weed').includes('purity_status'));
+  assert.ok(!getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
   assert.deepEqual(getAllowedAttributes('Meteorological phenomena (METPH)'), []);
   assert.equal(cleanAttributes({ polarity: 'positive', empty: '', nil: null }).polarity, 'positive');
   assert.equal(cleanAttributes({ a: '', b: null }), undefined);
+
+  // Removed attributes from Section 4.1 must not exist
+  for (const removed of [
+    'crop_subtype',
+    'temporal_scope',
+    'spatial_scope',
+    'soil_texture',
+    'soil_fertility_status',
+    'nutrient_tier',
+    'causal_agent',
+    'etl_threshold',
+    'application_method',
+    'agronomic_suitability',
+  ]) {
+    assert.equal(ATTRIBUTE_DEFINITIONS[removed], undefined, `Removed attribute "${removed}" must not exist`);
+  }
 
   // Every attribute must be a fixed enum with predefined options (no free-text or custom input)
   for (const [attrKey, def] of Object.entries(ATTRIBUTE_DEFINITIONS)) {
@@ -191,11 +207,19 @@ test('attribute schema matches final_entity_schema_config.json', () => {
       `Attribute "${attrKey}" must define non-empty fixed dropdown values`
     );
   }
-  assert.equal(isValidAttributeValue('temporal_scope', 'kharif'), true);
-  assert.equal(isValidAttributeValue('temporal_scope', 'arbitrary_free_text'), false);
+
+  // Spot-check Section 4.2 option removals & retentions
+  assert.equal(isValidAttributeValue('crop_group', 'pulse'), true);
+  assert.equal(isValidAttributeValue('crop_group', 'cereal'), false);
+  assert.equal(isValidAttributeValue('severity', 'severe'), true);
+  assert.equal(isValidAttributeValue('severity', 'above_etl'), false);
+  assert.equal(isValidAttributeValue('severity', 'heavy'), false);
+  assert.equal(isValidAttributeValue('formulation_type', 'GR'), true);
+  assert.equal(isValidAttributeValue('formulation_type', 'granules'), false);
   assert.equal(isValidAttributeValue('resistance_trait', 'drought_tolerant'), true);
-  assert.equal(isValidAttributeValue('crop_subtype', 'basmati'), true);
-  assert.equal(isValidAttributeValue('crop_subtype', '__custom__'), false);
+  assert.equal(isValidAttributeValue('resistance_trait', '__custom__'), false);
+  assert.equal(isValidAttributeValue('moisture_state', 'waterlogged'), false);
+  assert.equal(isValidAttributeValue('purity_status', 'weed_free'), false);
 });
 
 test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations work with new entity types', () => {
