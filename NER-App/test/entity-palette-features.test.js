@@ -94,8 +94,12 @@ function setupDom() {
   return dom;
 }
 
-test('all 31 entities from FINAL_ENTITY_TABLE.docx are listed strictly alphabetically with verbatim descriptions', () => {
-  assert.equal(ENTITY_TYPES.length, 31, 'Exactly 31 parent entities from FINAL_ENTITY_TABLE.docx');
+test('all 30 entities from FINAL_ENTITY_TABLE.docx are listed strictly alphabetically with verbatim descriptions', () => {
+  assert.equal(ENTITY_TYPES.length, 30, 'Exactly 30 parent entities from FINAL_ENTITY_TABLE.docx');
+  assert.ok(
+    !ENTITY_TYPES.includes('Meteorological phenomena (METPH)'),
+    'Meteorological phenomena (METPH) must not be present in ENTITY_TYPES'
+  );
 
   const sortedByDisplay = [...ENTITY_TYPES].sort((a, b) =>
     formatEntityLabel(a).localeCompare(formatEntityLabel(b))
@@ -138,7 +142,7 @@ test('only the 7 hierarchical parents from FINAL_ENTITY_TABLE.docx have subcateg
     'Symptom',
   ];
   assert.deepEqual(Object.keys(ENTITY_SUBTYPES).sort(), expectedParents.sort());
-  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 24, '24 flat entities');
+  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 23, '23 flat entities');
   assert.equal(SUBSUMED_ENTITY_TYPES.size, 0, 'No hidden subsumed entities');
 
   assert.equal(getEntitySubtypes('Crop').length, 3);
@@ -179,7 +183,6 @@ test('attribute schema reflects cleaned 36-attribute schema (Sections 4.1 & 4.2 
   assert.deepEqual(getAllowedAttributes('Weather'), ['polarity', 'certainty', 'probability']);
   assert.ok(!getAllowedAttributes('Weed').includes('purity_status'));
   assert.ok(!getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
-  assert.deepEqual(getAllowedAttributes('Meteorological phenomena (METPH)'), []);
   assert.equal(cleanAttributes({ polarity: 'positive', empty: '', nil: null }).polarity, 'positive');
   assert.equal(cleanAttributes({ a: '', b: null }), undefined);
 
@@ -249,7 +252,7 @@ test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations wor
   assert.equal(preds[0].label, 'Crop');
 });
 
-test('UI renders all 31 entities strictly A-Z with subcategory dropdowns only on the 7 parents and contextual Attributes tab inside Entity labels panel', async (t) => {
+test('UI renders all 30 entities strictly A-Z with subcategory dropdowns only on the 7 parents and contextual Attributes tab inside Entity labels panel', async (t) => {
   const dom = setupDom();
   require(getHarnessBundle());
   const mounted = await globalThis.__mount('tagged');
@@ -260,7 +263,7 @@ test('UI renders all 31 entities strictly A-Z with subcategory dropdowns only on
   );
   assert.ok(palette, 'Entity labels sidebar must be present');
 
-  // Verify all 31 entity cards render in strict A-Z order inside a 2-column grid
+  // Verify all 30 entity cards render in strict A-Z order inside a 2-column grid
   const gridContainer = palette.querySelector('[data-testid="entity-grid-container"]');
   assert.ok(gridContainer, 'Entity grid container must be present');
   assert.ok(gridContainer.className.includes('px-4'), 'Entity grid container has wider horizontal padding');
@@ -272,7 +275,7 @@ test('UI renders all 31 entities strictly A-Z with subcategory dropdowns only on
   assert.ok(entityGrid.className.includes('gap-y-2'), 'Entity grid has increased vertical gap');
 
   const cardButtons = [...palette.querySelectorAll('[data-entity-card]')];
-  assert.equal(cardButtons.length, 31, 'All 31 entity cards render');
+  assert.equal(cardButtons.length, 30, 'All 30 entity cards render');
   const renderedTypes = cardButtons.map((b) => b.getAttribute('data-entity-card'));
   const expectedOrder = [...ENTITY_TYPES].sort((a, b) =>
     formatEntityLabel(a).localeCompare(formatEntityLabel(b))

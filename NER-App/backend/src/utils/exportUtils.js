@@ -15,7 +15,6 @@ const CANONICAL_TYPES = [
   'Hydrological phenomena (HYDPH)',
   'InsectPest',
   'Location (LOC)',
-  'Meteorological phenomena (METPH)',
   'Money',
   'Natural_Disaster',
   'Natural Environment',

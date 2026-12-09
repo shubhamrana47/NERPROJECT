@@ -193,9 +193,6 @@ export const INDEPENDENT_ENTITIES = {
   "Location (LOC)": {
     "description": "Named geographic regions and places. Imprecise agricultural areas such as \"soybean area\" or \"Mulberry Garden\" are excluded (Sec. 2.4)."
   },
-  "Meteorological phenomena (METPH)": {
-    "description": "Normal weather conditions and meteorological disasters (per Sec. 2.4)."
-  },
   "Money": {
     "description": "Any currency, money amount"
   },

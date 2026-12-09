@@ -13,7 +13,6 @@ export const ENTITY_TYPES = [
   'Hydrological phenomena (HYDPH)',
   'InsectPest',
   'Location (LOC)',
-  'Meteorological phenomena (METPH)',
   'Money',
   'Natural_Disaster',
   'Natural Environment',
@@ -54,7 +53,6 @@ export const ENTITY_COLOR_MAP = {
   'Hydrological phenomena (HYDPH)':   { bg: '#DBEAFE', text: '#1E40AF', border: '#2563EB', dot: '#3B82F6' },
   InsectPest:                         { bg: '#FFEDD5', text: '#9A3412', border: '#F97316', dot: '#F97316' },
   'Location (LOC)':                   { bg: '#E6F8F5', text: '#115E59', border: '#0D9488', dot: '#0D9488' },
-  'Meteorological phenomena (METPH)': { bg: '#E0F2FE', text: '#075985', border: '#0284C7', dot: '#0EA5E9' },
   Money:                              { bg: '#DCFCE7', text: '#166534', border: '#15803D', dot: '#16A34A' },
   'Natural Environment':              { bg: '#F5EFEB', text: '#574127', border: '#92791A', dot: '#92791A' },
   Natural_Disaster:                   { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
@@ -148,7 +146,7 @@ export function getEntityDotColor(label) {
 }
 
 /**
- * Verbatim descriptions for all 31 entity types strictly from FINAL_ENTITY_TABLE.docx.
+ * Verbatim descriptions for all 30 entity types strictly from FINAL_ENTITY_TABLE.docx.
  */
 export const ENTITY_DESCRIPTIONS = {
   Agri_Waste: 'Items of Agricultural wastes',
@@ -163,7 +161,6 @@ export const ENTITY_DESCRIPTIONS = {
   'Hydrological phenomena (HYDPH)': 'Regular hydrological events and water hazards/disasters in one category (Sec. 2.4 applies the meteorology principle to hydrology). In the data this covers waterlogging, flooding, excess water, flood irrigation and transpiration.',
   InsectPest: 'InsectPest subcategories: ArachnidaPest, InsectaPest, OtherPest.',
   'Location (LOC)': 'Named geographic regions and places. Imprecise agricultural areas such as "soybean area" or "Mulberry Garden" are excluded (Sec. 2.4).',
-  'Meteorological phenomena (METPH)': 'Normal weather conditions and meteorological disasters (per Sec. 2.4).',
   Money: 'Any currency, money amount',
   'Natural Environment': 'Natural Environment subcategories: AirCO2Concentration, AirHumidity, AirTemperature, SoilMoisture, SoilNutrientElements, SoilpH, SoilSalinity, SoilTemperature, SoilType, Sunshine, Water, WindSpeed.',
   Natural_Disaster: 'Any disaster effecting plant growth',
