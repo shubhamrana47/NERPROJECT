@@ -593,3 +593,108 @@ test('Option 1 + Option 2: user can change entity type inline in Attributes pane
     'Clicking Done clears the relabel context banner'
   );
 });
+
+test('advisory metadata row renders inside PassageSheet and exports metadata_entities without shifting body offsets', async (t) => {
+  const { buildAnnotatedRecords, buildValidatedRecords } = require(path.join(
+    __dirname,
+    '..',
+    'backend',
+    'src',
+    'services',
+    'datasetBuilder'
+  ));
+
+  const dom = setupDom();
+  require(getHarnessBundle());
+  const mounted = await globalThis.__mount('tagged');
+  t.after(() => mounted.unmount?.());
+
+  // Verify Meta row renders inside the PassageSheet card when section metadata exists
+  const metaRow = mounted.host.querySelector('[data-testid="passage-metadata-row"]');
+  assert.ok(metaRow, 'Metadata row renders inside PassageSheet');
+  assert.ok(metaRow.textContent.includes('Meta'), 'Meta gutter label renders');
+
+  // Verify annotated and validated exports keep metadata_entities separate from body entities
+  const doc = {
+    _id: 'meta-doc',
+    kind: 'annotate',
+    segments: [
+      {
+        index: 0,
+        section: 'WHEAT (Sowing)',
+        passageTag: 'PUN-0001',
+        crops: ['WHEAT'],
+        stages: ['Sowing'],
+        text: 'Farmers are advised to sow wheat.',
+        nerStatus: 'done',
+        sourceRecord: {
+          passage_tag: 'PUN-0001',
+          section: 'WHEAT (Sowing)',
+          text: 'Farmers are advised to sow wheat.',
+        },
+        entities: [
+          {
+            text: 'WHEAT',
+            label: 'Crop',
+            field: 'metadata',
+            start: 0,
+            end: 5,
+            confidence: 1,
+            status: 'approved',
+            source: 'human',
+            isManual: true,
+          },
+          {
+            text: 'Sowing',
+            label: 'Period (PER)',
+            field: 'metadata',
+            start: 7,
+            end: 13,
+            confidence: 1,
+            status: 'approved',
+            source: 'human',
+            isManual: true,
+          },
+          {
+            text: 'wheat',
+            label: 'Crop',
+            start: 27,
+            end: 32,
+            confidence: 1,
+            status: 'approved',
+            source: 'human',
+            isManual: true,
+          },
+        ],
+      },
+    ],
+  };
+
+  const annRecord = buildAnnotatedRecords([doc], {}).records[0];
+  assert.equal(annRecord.entities.length, 1, 'Body entities keep only passage.text spans');
+  assert.equal(annRecord.entities[0].text, 'wheat');
+  assert.equal(annRecord.entities[0].start, 27);
+  assert.equal(annRecord.metadata_entities.length, 2, 'Metadata entities export separately');
+  assert.equal(annRecord.metadata_entities[0].text, 'WHEAT');
+  assert.equal(annRecord.metadata_entities[0].type, 'Crop');
+  assert.equal(annRecord.metadata_entities[1].text, 'Sowing');
+
+  const valDoc = {
+    ...doc,
+    kind: 'validate',
+    segments: [
+      {
+        ...doc.segments[0],
+        sourceRecord: {
+          ...doc.segments[0].sourceRecord,
+          entities: [],
+        },
+        entities: doc.segments[0].entities.map((e) => ({ ...e, validationStatus: 'added' })),
+      },
+    ],
+  };
+  const valRecord = buildValidatedRecords([valDoc]).records[0];
+  assert.equal(valRecord.entities.length, 1);
+  assert.equal(valRecord.metadata_entities.length, 2);
+  assert.equal(valRecord.metadata_entities[0].text, 'WHEAT');
+});

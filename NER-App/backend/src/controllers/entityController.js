@@ -282,6 +282,48 @@ exports.saveSegmentEntities = async (req, res, next) => {
     const rawKept = [];
 
     for (const e of entities) {
+      const isMetadataEnt = e.field === 'metadata';
+      if (isMetadataEnt) {
+        const metaText = seg.section || '';
+        let s = Number(e.start);
+        let eEnd = Number(e.end);
+        while (s < eEnd && /\s/.test(metaText[s])) s += 1;
+        while (eEnd > s && /\s/.test(metaText[eEnd - 1])) eEnd -= 1;
+        const slice = metaText.slice(s, eEnd);
+        const rawText = String(e.text || '').trim();
+        const validOffsets =
+          Number.isInteger(s) &&
+          Number.isInteger(eEnd) &&
+          s >= 0 &&
+          eEnd > s &&
+          eEnd <= metaText.length &&
+          (slice.trim() === rawText || slice.trim().toLowerCase() === rawText.toLowerCase());
+        if (!validOffsets || !String(e.label || '').trim() || e.status === 'deleted' || e.validationStatus === 'rejected') {
+          if (!validOffsets || !String(e.label || '').trim()) refused += 1;
+          continue;
+        }
+        const metaEnt = {
+          text: slice.trim(),
+          label: String(e.label || '').trim(),
+          field: 'metadata',
+          subtype: e.subtype ? String(e.subtype).trim() : undefined,
+          attributes: cleanAttributes(e.attributes),
+          start: s,
+          end: eEnd,
+          confidence: 1.0,
+          status: e.status || 'approved',
+          source: 'human',
+          sources: ['manual'],
+          isManual: true,
+          ...(isValidation ? { validationStatus: 'added' } : {}),
+        };
+        if (e._id && mongoose.Types.ObjectId.isValid(e._id) && !String(e._id).startsWith('temp_')) {
+          metaEnt._id = e._id;
+        }
+        rawKept.push(metaEnt);
+        continue;
+      }
+
       let incomingRej = e.rejectedAnnotation || e.rejected_annotation;
       if (incomingRej) {
         const rejKey = `${Number(incomingRej.start)}:${Number(incomingRej.end)}`;
@@ -554,6 +596,7 @@ exports.saveSegmentEntities = async (req, res, next) => {
     // Filter out any separate entry whose baseline key was claimed and overwritten in-place,
     // any deleted human-added entry (which has no pipeline baseline), and deduplicate by start:end
     const filteredKept = rawKept.filter((ent) => {
+      if (ent.field === 'metadata') return true;
       const exactKey = `${ent.start}:${ent.end}`;
       const origKey = `${ent.originalStart !== undefined ? ent.originalStart : ent.start}:${
         ent.originalEnd !== undefined ? ent.originalEnd : ent.end
@@ -576,7 +619,7 @@ exports.saveSegmentEntities = async (req, res, next) => {
 
     const dedupMap = new Map();
     for (const ent of filteredKept) {
-      const k = `${ent.start}:${ent.end}`;
+      const k = ent.field === 'metadata' ? `metadata:${ent.start}:${ent.end}` : `${ent.start}:${ent.end}`;
       const existing = dedupMap.get(k);
       if (!existing) {
         dedupMap.set(k, ent);

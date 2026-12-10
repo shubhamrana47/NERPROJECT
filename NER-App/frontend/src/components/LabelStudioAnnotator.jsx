@@ -16,6 +16,7 @@ export default function LabelStudioAnnotator({
   sentenceStart,
   sentenceEnd,
   entities,
+  field = 'text',
   onAddEntity,
   onUpdateEntity,
   onDeleteEntity,
@@ -28,6 +29,7 @@ export default function LabelStudioAnnotator({
 }) {
   const containerRef = useRef(null);
   const annotation = useAnnotation();
+  const isMetadata = field === 'metadata';
 
   const selectedSpan = annotation?.selectedSpan;
   const setSelectedSpan = annotation?.setSelectedSpan;
@@ -35,12 +37,17 @@ export default function LabelStudioAnnotator({
   const setActiveEditingEntity = annotation?.setActiveEditingEntity;
   const clearSelection = annotation?.clearSelection;
 
-  // Filter entities that fall within this sentence range
+  // Filter entities that fall within this sentence range and match this field ('text' vs 'metadata')
   const sentenceEntities = useMemo(() => {
     return entities
-      .filter((e) => e.status !== 'deleted' && e.start >= sentenceStart && e.start < sentenceEnd)
+      .filter((e) => {
+        if (e.status === 'deleted') return false;
+        const eIsMeta = e.field === 'metadata';
+        if (eIsMeta !== isMetadata) return false;
+        return e.start >= sentenceStart && e.start < sentenceEnd;
+      })
       .sort((a, b) => a.start - b.start);
-  }, [entities, sentenceStart, sentenceEnd]);
+  }, [entities, sentenceStart, sentenceEnd, isMetadata]);
 
   // In the inline text flow, resolve overlapping entities so text in sentenceText
   // is never duplicated on screen. Human/manual additions take precedence over
@@ -126,6 +133,7 @@ export default function LabelStudioAnnotator({
       if (setSelectedSpan) {
         setSelectedSpan({
           text: measured.text,
+          ...(isMetadata ? { field: 'metadata' } : {}),
           localStart: measured.start,
           localEnd: measured.end,
           globalStart: sentenceStart + measured.start,
@@ -142,6 +150,7 @@ export default function LabelStudioAnnotator({
     allowSelection,
     sentenceText,
     sentenceStart,
+    isMetadata,
     setSelectedSpan,
     setActiveEditingEntity,
     onSelectionBlocked,
@@ -185,7 +194,9 @@ export default function LabelStudioAnnotator({
       const isEditing =
         activeEditingEntity &&
         ((activeEditingEntity._id && activeEditingEntity._id === ent._id) ||
-          (activeEditingEntity.start === ent.start && activeEditingEntity.end === ent.end));
+          ((activeEditingEntity.field === 'metadata') === (ent.field === 'metadata') &&
+            activeEditingEntity.start === ent.start &&
+            activeEditingEntity.end === ent.end));
 
       pieces.push(
         <span

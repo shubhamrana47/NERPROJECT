@@ -17,6 +17,7 @@ const rejectedAnnotationSchema = new mongoose.Schema(
 const entitySchema = new mongoose.Schema({
   text: String,
   label: String,
+  field: { type: String, enum: ['text', 'metadata'], default: undefined },
   subtype: { type: String, default: undefined },
   attributes: { type: mongoose.Schema.Types.Mixed, default: undefined },
   start: Number,

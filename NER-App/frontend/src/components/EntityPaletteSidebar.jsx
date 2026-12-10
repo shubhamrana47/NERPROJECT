@@ -290,7 +290,11 @@ export default function EntityPaletteSidebar({
     const live = (Array.isArray(workingEntities) ? workingEntities : []).find((e) => {
       if (e.status === 'deleted') return false;
       if (candidate._id && e._id && String(e._id) === String(candidate._id)) return true;
-      return Number(e.start) === Number(candidate.start) && Number(e.end) === Number(candidate.end);
+      return (
+        (e.field === 'metadata') === (candidate.field === 'metadata') &&
+        Number(e.start) === Number(candidate.start) &&
+        Number(e.end) === Number(candidate.end)
+      );
     });
     return live || (candidate.status !== 'deleted' ? candidate : null);
   }, [activeEditingEntity, focusedSpan, workingEntities]);

@@ -37,7 +37,7 @@ function SubjectChips({ crops = [], stages = [] }) {
 }
 
 /** One passage of the proof: a numbered gutter down the side, sentence by sentence. */
-function PassageSheet({ label, meta, sentences, renderSentence, footer, tone = 'rule' }) {
+function PassageSheet({ label, meta, metadataRow, sentences, renderSentence, footer, tone = 'rule' }) {
   return (
     <div
       className={`overflow-hidden rounded-md border bg-sheet ${
@@ -50,6 +50,7 @@ function PassageSheet({ label, meta, sentences, renderSentence, footer, tone = '
       </div>
 
       <div>
+        {metadataRow}
         {sentences.map((sentence, i) => (
           <div
             key={`${sentence.start}-${sentence.end}`}
@@ -111,6 +112,74 @@ export default function PassageAnnotationCard({
 
   const selectedSpan = annotation?.selectedSpan;
 
+  const metadataText = (
+    passage.section ||
+    (() => {
+      const crops = Array.isArray(passage.crops) ? passage.crops.filter(Boolean) : [];
+      const stages = Array.isArray(passage.stages) ? passage.stages.filter(Boolean) : [];
+      if (!crops.length && !stages.length) return '';
+      const cropStr = crops.join(' / ');
+      const stageStr = stages.join(' / ');
+      return cropStr && stageStr ? `${cropStr} (${stageStr})` : cropStr || stageStr;
+    })()
+  ).trim();
+
+  const metadataSpanCount = entities.filter(
+    (e) => e.field === 'metadata' && e.status !== 'deleted' && e.validationStatus !== 'rejected'
+  ).length;
+
+  const hasMetadataInfo = Boolean(
+    metadataText || passage.passageTag || (passage.crops?.length > 0) || (passage.stages?.length > 0)
+  );
+
+  const renderMetadataRow = ({ readOnly = false } = {}) => {
+    if (!hasMetadataInfo) return null;
+    return (
+      <div
+        data-testid={readOnly ? 'passage-metadata-row-baseline' : 'passage-metadata-row'}
+        className="grid grid-cols-[3rem_1fr] border-b border-rule bg-paper/55"
+      >
+        <div
+          className="border-r border-rule py-3.5 pr-2.5 text-right font-mono text-[10.5px] font-medium text-ink-soft"
+          title="Advisory metadata header (select words to tag)"
+        >
+          Meta
+        </div>
+        <div className="min-w-0 px-5 py-3">
+          {(passage.passageTag || passage.crops?.length > 0 || passage.stages?.length > 0) && (
+            <div className="mb-1.5 flex select-none flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                {passage.passageTag && (
+                  <span className="font-mono text-[12px] text-ink-soft">{passage.passageTag}</span>
+                )}
+                <SubjectChips crops={passage.crops} stages={passage.stages} />
+              </div>
+              {!readOnly && metadataText && (
+                <span className="font-mono text-[11px] tabular-nums text-ink-faint">
+                  {metadataSpanCount > 0 ? `${metadataSpanCount} tagged` : 'Select to tag'}
+                </span>
+              )}
+            </div>
+          )}
+          {metadataText && (
+            <LabelStudioAnnotator
+              sentenceText={metadataText}
+              sentenceStart={0}
+              sentenceEnd={metadataText.length}
+              field="metadata"
+              entities={readOnly ? [] : entities}
+              onAddEntity={() => {}}
+              onUpdateEntity={() => {}}
+              onDeleteEntity={readOnly ? () => {} : onDeleteEntity}
+              onFocusEntity={readOnly ? undefined : onFocusEntity}
+              readOnly={readOnly}
+            />
+          )}
+        </div>
+      </div>
+    );
+  };
+
   const renderInteractive = (sentence) => (
     <LabelStudioAnnotator
       sentenceText={sentence.text}
@@ -142,14 +211,8 @@ export default function PassageAnnotationCard({
     <div className="space-y-3.5">
       <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            {passage.passageTag && (
-              <span className="font-mono text-[12.5px] text-ink-soft">{passage.passageTag}</span>
-            )}
-            <SubjectChips crops={passage.crops} stages={passage.stages} />
-          </div>
-          <h1 className="mt-1.5 font-serif text-[24px] leading-none tracking-tight text-ink">
-            {passage.section || `Passage ${passageNumber}`}
+          <h1 className="font-serif text-[22px] leading-none tracking-tight text-ink">
+            {hasMetadataInfo ? `Passage ${passageNumber}` : (passage.section || `Passage ${passageNumber}`)}
           </h1>
           <p className="mt-1.5 text-[12px] text-ink-faint">
             {sentences.length} {sentences.length === 1 ? 'sentence' : 'sentences'}
@@ -248,6 +311,7 @@ export default function PassageAnnotationCard({
         <PassageSheet
           label={isValidation ? 'What the pipeline tagged' : 'What the model proposed'}
           meta={`${modelSpans} ${modelSpans === 1 ? 'span' : 'spans'}`}
+          metadataRow={renderMetadataRow({ readOnly: true })}
           sentences={sentences}
           renderSentence={renderBaseline}
           footer={
@@ -270,6 +334,7 @@ export default function PassageAnnotationCard({
                   yourSpans > 0 ? `, ${yourSpans} yours` : ''
                 }`
           }
+          metadataRow={renderMetadataRow({ readOnly: false })}
           sentences={sentences}
           renderSentence={renderInteractive}
           tone={selectedSpan ? 'hand' : 'rule'}

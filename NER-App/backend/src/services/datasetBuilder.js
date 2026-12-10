@@ -280,7 +280,17 @@ function prepareSpans(text, textStart, entities, options, issues) {
 
 /** Every validated span of a whole passage, in passage coordinates. */
 function spansForPassage(seg, options, issues) {
-  return prepareSpans(seg.text || '', 0, seg.entities || [], options, issues);
+  const bodyEntities = (seg.entities || []).filter((e) => e && e.field !== 'metadata');
+  return prepareSpans(seg.text || '', 0, bodyEntities, options, issues);
+}
+
+/** Validated spans tagged on the advisory metadata header (seg.section). */
+function spansForMetadata(seg, options, issues) {
+  const metaText = seg.section || '';
+  if (!metaText) return { text: '', spans: [] };
+  const metaEntities = (seg.entities || []).filter((e) => e && e.field === 'metadata');
+  if (metaEntities.length === 0) return { text: metaText, spans: [] };
+  return prepareSpans(metaText, 0, metaEntities, options, issues);
 }
 
 /**
@@ -300,6 +310,7 @@ function buildAnnotatedRecords(documents, options = {}) {
   documents.forEach((doc) => {
     (doc.segments || []).forEach((seg) => {
       const { spans } = spansForPassage(seg, opts, issues);
+      const { spans: metaSpans } = spansForMetadata(seg, opts, issues);
 
       // Prefer the original record; rebuild a sensible one for inputs that had
       // no single record per passage (nested sections, paged documents).
@@ -320,21 +331,24 @@ function buildAnnotatedRecords(documents, options = {}) {
       const human = spans.filter((e) => e.source === 'human').length;
       const verified = spans.filter((e) => e.verified).length;
 
+      const formatExportSpan = (e) => ({
+        start: e.start,
+        end: e.end,
+        label: e.label,
+        type: e.label,
+        ...(e.subtype ? { subtype: e.subtype } : {}),
+        ...(e.attributes ? { attributes: e.attributes } : {}),
+        text: e.text,
+        source: e.source,
+        verified: e.verified,
+        status: e.status,
+        confidence: e.confidence,
+      });
+
       records.push({
         ...base,
-        entities: spans.map((e) => ({
-          start: e.start,
-          end: e.end,
-          label: e.label,
-          type: e.label,
-          ...(e.subtype ? { subtype: e.subtype } : {}),
-          ...(e.attributes ? { attributes: e.attributes } : {}),
-          text: e.text,
-          source: e.source,
-          verified: e.verified,
-          status: e.status,
-          confidence: e.confidence,
-        })),
+        entities: spans.map(formatExportSpan),
+        ...(metaSpans.length > 0 ? { metadata_entities: metaSpans.map(formatExportSpan) } : {}),
         annotation: {
           spans: spans.length,
           model_spans: spans.length - human,
@@ -433,9 +447,13 @@ function buildValidatedRecords(documents) {
       const original = rawOriginal.filter((orig) => !isHumanAddedBaseline(orig));
       const originalKeySet = new Set(original.map((o) => `${Number(o.start)}:${Number(o.end)}`));
 
-      // Deduplicate seg.entities by start:end, preferring active spans and spans with rejectedAnnotation
+      // Deduplicate body seg.entities by start:end, preferring active spans and spans with rejectedAnnotation
+      const metadataSegEntities = (seg.entities || []).filter(
+        (e) => e && e.field === 'metadata' && e.status !== 'deleted' && e.validationStatus !== 'rejected'
+      );
       const dedupSegMap = new Map();
       for (const e of seg.entities || []) {
+        if (!e || e.field === 'metadata') continue;
         const k = `${Number(e.start)}:${Number(e.end)}`;
         const existing = dedupSegMap.get(k);
         if (!existing) {
@@ -697,9 +715,27 @@ function buildValidatedRecords(documents) {
       totals.added += counts.added;
       totals.unreviewed += counts.unreviewed;
 
+      const metadataEntities = metadataSegEntities
+        .sort((a, b) => a.start - b.start || a.end - b.end)
+        .map((e) => {
+          const metaAttrs = cleanAttributes(e.attributes);
+          return {
+            text: e.text,
+            type: e.label,
+            ...(e.subtype ? { subtype: e.subtype } : {}),
+            ...(metaAttrs ? { attributes: metaAttrs } : {}),
+            start: e.start,
+            end: e.end,
+            score: 1.0,
+            sources: ['human'],
+            validation: { status: 'added' },
+          };
+        });
+
       records.push({
         ...source,
         entities,
+        ...(metadataEntities.length > 0 ? { metadata_entities: metadataEntities } : {}),
         validation_summary: {
           entities: entities.length,
           ...counts,
@@ -797,7 +833,7 @@ function buildRows(documents, options = {}) {
     (doc.segments || []).forEach((seg) => {
       const segmentText = seg.text || '';
       const sentences = splitSentencesWithOffsets(segmentText);
-      const entities = seg.entities || [];
+      const entities = (seg.entities || []).filter((e) => e && e.field !== 'metadata');
 
       sentences.forEach((sentence, lineIndex) => {
         const inSentence = entities.filter(

@@ -622,9 +622,11 @@ export default function SpanListPanel({
   if (isValidation) {
     for (let i = 0; i < spans.length; i += 1) {
       for (let j = i + 1; j < spans.length; j += 1) {
+        if ((spans[i].field === 'metadata') !== (spans[j].field === 'metadata')) continue;
         if (spans[i].start < spans[j].end && spans[j].start < spans[i].end) {
-          overlapping.add(`${spans[i].start}:${spans[i].end}`);
-          overlapping.add(`${spans[j].start}:${spans[j].end}`);
+          const prefix = spans[i].field === 'metadata' ? 'metadata:' : '';
+          overlapping.add(`${prefix}${spans[i].start}:${spans[i].end}`);
+          overlapping.add(`${prefix}${spans[j].start}:${spans[j].end}`);
         }
       }
     }
@@ -696,9 +698,13 @@ export default function SpanListPanel({
           </li>
         ) : (
           spans.map((span, i) => {
-            const key = span._id || `${span.start}-${span.end}-${i}`;
+            const fieldPrefix = span.field === 'metadata' ? 'metadata:' : '';
+            const key = span._id || `${fieldPrefix}${span.start}-${span.end}-${i}`;
             const isFocused =
-              focusedSpan && focusedSpan.start === span.start && focusedSpan.end === span.end;
+              focusedSpan &&
+              (focusedSpan.field === 'metadata') === (span.field === 'metadata') &&
+              focusedSpan.start === span.start &&
+              focusedSpan.end === span.end;
             const lineNumber = lineNumberFor ? lineNumberFor(span) : null;
 
             return isValidation ? (
@@ -710,7 +716,7 @@ export default function SpanListPanel({
                 onDelete={onDelete}
                 onFocus={() => onFocusSpan && onFocusSpan(span)}
                 isFocused={isFocused}
-                overlaps={overlapping.has(`${span.start}:${span.end}`)}
+                overlaps={overlapping.has(`${fieldPrefix}${span.start}:${span.end}`)}
               />
             ) : (
               <AnnotationRow

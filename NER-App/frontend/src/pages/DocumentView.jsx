@@ -21,6 +21,27 @@ import { getTopWordsByLabel } from '../utils/textUtils.jsx';
 /** How far ahead of the annotator the model is kept. */
 const PREDICT_AHEAD = 10;
 
+const isMetaField = (e) => e?.field === 'metadata';
+const matchesEntity = (a, b) => {
+  if (!a || !b) return false;
+  if (a._id && b._id && String(a._id) === String(b._id)) return true;
+  return (
+    isMetaField(a) === isMetaField(b) &&
+    Number(a.start) === Number(b.start) &&
+    Number(a.end) === Number(b.end)
+  );
+};
+const getMetadataTextForPassage = (p) => {
+  if (!p) return '';
+  if (p.section && String(p.section).trim()) return String(p.section).trim();
+  const crops = Array.isArray(p.crops) ? p.crops.filter(Boolean) : [];
+  const stages = Array.isArray(p.stages) ? p.stages.filter(Boolean) : [];
+  if (!crops.length && !stages.length) return '';
+  const cropStr = crops.join(' / ');
+  const stageStr = stages.join(' / ');
+  return cropStr && stageStr ? `${cropStr} (${stageStr})` : cropStr || stageStr;
+};
+
 export default function DocumentView({ doc, onChange, onOpenUpload, previewMode = false }) {
   const [filter, setFilter] = useState('all');
   const [error, setError] = useState('');
@@ -243,6 +264,63 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     (newEnt) => {
       const start = Number(newEnt.start);
       const end = Number(newEnt.end);
+      const addingMeta = newEnt.field === 'metadata';
+
+      if (addingMeta) {
+        setWorking((prev) => {
+          const existingIdx = prev.findIndex(
+            (e) => e.field === 'metadata' && Number(e.start) === start && Number(e.end) === end
+          );
+          if (existingIdx >= 0) {
+            const old = prev[existingIdx];
+            const next = [...prev];
+            next[existingIdx] = {
+              ...old,
+              ...newEnt,
+              field: 'metadata',
+              status: 'edited',
+              source: 'human',
+              sources: ['manual'],
+              isManual: true,
+              ...(isValidation ? { validationStatus: 'added' } : {}),
+            };
+            return next;
+          }
+          return [
+            ...prev,
+            {
+              ...newEnt,
+              _id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              field: 'metadata',
+              confidence: 1.0,
+              source: 'human',
+              sources: ['manual'],
+              status: 'approved',
+              isManual: true,
+              ...(isValidation ? { validationStatus: 'added' } : {}),
+            },
+          ];
+        });
+
+        const focusedNext = {
+          ...newEnt,
+          field: 'metadata',
+          start,
+          end,
+          confidence: 1.0,
+          source: 'human',
+          sources: ['manual'],
+          status: 'approved',
+          isManual: true,
+          ...(isValidation ? { validationStatus: 'added' } : {}),
+        };
+        setFocusedSpan(focusedNext);
+        annotation?.setActiveEditingEntity?.(focusedNext);
+        setIsDirty(true);
+        isDirtyRef.current = true;
+        setMessage('');
+        return;
+      }
 
       const baseline = isValidation
         ? (passage?.originalEntities || []).find(
@@ -292,7 +370,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
       setWorking((prev) => {
         const existingIdx = prev.findIndex(
-          (e) => Number(e.start) === start && Number(e.end) === end
+          (e) => e.field !== 'metadata' && Number(e.start) === start && Number(e.end) === end
         );
 
         if (existingIdx >= 0) {
@@ -367,6 +445,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         // Check if there is an overlapping pipeline/model span that was removed/rejected,
         // or an overlapping pipeline/model span that is being modified directly
         let overlappingIdx = prev.findIndex((e) => {
+          if (e.field === 'metadata') return false;
           const isRej = e.status === 'deleted' || e.validationStatus === 'rejected';
           if (!isRej) return false;
           const eStart = Number(e.originalStart !== undefined ? e.originalStart : e.start);
@@ -376,6 +455,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
         if (overlappingIdx < 0) {
           overlappingIdx = prev.findIndex((e) => {
+            if (e.field === 'metadata') return false;
             if (e.status === 'deleted' || e.validationStatus === 'rejected') return false;
             if (e.validationStatus === 'added' || e.rejectedAnnotation) return false;
             return start < Number(e.end) && end > Number(e.start);
@@ -502,10 +582,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
   const updateEntity = useCallback((target, changes) => {
     setWorking((prev) =>
       prev.map((e) => {
-        const match =
-          (target._id && e._id === target._id) ||
-          (e.start === target.start && e.end === target.end);
-        if (!match) return e;
+        if (!matchesEntity(e, target)) return e;
         const hasLabelChange = Boolean(changes.label && changes.label !== e.label);
         const prevFirstPlace = e.originalLabel || e.label;
         const initialRunnerUp = e.originalRunnerUp !== undefined ? e.originalRunnerUp : e.runnerUp;
@@ -536,11 +613,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       })
     );
     setFocusedSpan((prev) => {
-      if (!prev) return prev;
-      const match =
-        (target._id && String(prev._id) === String(target._id)) ||
-        (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
-      if (!match) return prev;
+      if (!prev || !matchesEntity(prev, target)) return prev;
       const hasLabelChange = Boolean(changes.label && changes.label !== prev.label);
       const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
       const nextAttributes =
@@ -557,11 +630,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     });
     if (annotation?.setActiveEditingEntity) {
       annotation.setActiveEditingEntity((prev) => {
-        if (!prev) return prev;
-        const match =
-          (target._id && String(prev._id) === String(target._id)) ||
-          (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
-        if (!match) return prev;
+        if (!prev || !matchesEntity(prev, target)) return prev;
         const hasLabelChange = Boolean(changes.label && changes.label !== prev.label);
         const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
         const nextAttributes =
@@ -590,10 +659,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
   const decideEntity = useCallback((target, decision, nextLabel, nextSubtype = undefined) => {
     setWorking((prev) =>
       prev.map((e) => {
-        const match =
-          (target._id && String(e._id) === String(target._id)) ||
-          (Number(e.start) === Number(target.start) && Number(e.end) === Number(target.end));
-        if (!match) return e;
+        if (!matchesEntity(e, target)) return e;
 
         /*
          * A span the annotator added is theirs: changing its label is a
@@ -681,11 +747,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     );
 
     const applyDecisionToFocus = (prev) => {
-      if (!prev) return prev;
-      const match =
-        (target._id && String(prev._id) === String(target._id)) ||
-        (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
-      if (!match) return prev;
+      if (!prev || !matchesEntity(prev, target)) return prev;
       if (decision === 'relabelled') {
         const targetLabel = nextLabel || prev.label;
         const labelChanged = Boolean(nextLabel && nextLabel !== prev.label);
@@ -718,22 +780,20 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
   const deleteEntity = useCallback((target) => {
     const tOrigStart = target.originalStart !== undefined ? Number(target.originalStart) : Number(target.start);
     const tOrigEnd = target.originalEnd !== undefined ? Number(target.originalEnd) : Number(target.end);
-    const isPipeline = isValidation && (
-      (passage?.originalEntities || []).some(
+    const isPipeline =
+      isValidation &&
+      target.field !== 'metadata' &&
+      ((passage?.originalEntities || []).some(
         (o) => Number(o.start) === tOrigStart && Number(o.end) === tOrigEnd
       ) ||
-      (passage?.sourceRecord?.entities || []).some(
-        (o) => Number(o.start) === tOrigStart && Number(o.end) === tOrigEnd
-      )
-    );
+        (passage?.sourceRecord?.entities || []).some(
+          (o) => Number(o.start) === tOrigStart && Number(o.end) === tOrigEnd
+        ));
 
     setWorking((prev) => {
       if (isPipeline) {
         return prev.map((e) => {
-          const match =
-            (target._id && String(e._id) === String(target._id)) ||
-            (Number(e.start) === Number(target.start) && Number(e.end) === Number(target.end));
-          if (!match) return e;
+          if (!matchesEntity(e, target)) return e;
           const rawEnt = (passage?.sourceRecord?.entities || []).find(
             (o) => Number(o.start) === tOrigStart && Number(o.end) === tOrigEnd
           );
@@ -769,18 +829,10 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           };
         });
       }
-      return prev.filter((e) => {
-        if (target._id && String(e._id) === String(target._id)) return false;
-        if (Number(e.start) === Number(target.start) && Number(e.end) === Number(target.end)) return false;
-        return true;
-      });
+      return prev.filter((e) => !matchesEntity(e, target));
     });
 
-    if (
-      focusedSpan &&
-      ((target._id && String(focusedSpan._id) === String(target._id)) ||
-        (Number(focusedSpan.start) === Number(target.start) && Number(focusedSpan.end) === Number(target.end)))
-    ) {
+    if (focusedSpan && matchesEntity(focusedSpan, target)) {
       setFocusedSpan(null);
     }
     annotation?.setActiveEditingEntity?.(null);
@@ -1279,8 +1331,15 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
   const workingSpans = useMemo(() => {
     const pText = passage?.text || '';
+    const mText = getMetadataTextForPassage(passage);
     const valid = [...working].filter((e) => {
       if (!e || e.status === 'deleted') return false;
+      if (e.field === 'metadata') {
+        if (mText && (e.start < 0 || e.end > mText.length || e.start >= e.end)) {
+          return false;
+        }
+        return true;
+      }
       // Strict boundary check: ensure span belongs to current passage text
       if (pText && (e.start < 0 || e.end > pText.length || e.start >= e.end)) {
         return false;
@@ -1289,14 +1348,19 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     });
     const byKey = new Map();
     for (const span of valid) {
-      const k = `${span.start}:${span.end}`;
+      const k = span.field === 'metadata' ? `metadata:${span.start}:${span.end}` : `${span.start}:${span.end}`;
       const existing = byKey.get(k);
       if (!existing || (!existing.rejectedAnnotation && span.rejectedAnnotation)) {
         byKey.set(k, span);
       }
     }
-    return [...byKey.values()].sort((a, b) => a.start - b.start);
-  }, [working, passage?.text]);
+    return [...byKey.values()].sort((a, b) => {
+      const aMeta = a.field === 'metadata' ? 0 : 1;
+      const bMeta = b.field === 'metadata' ? 0 : 1;
+      if (aMeta !== bMeta) return aMeta - bMeta;
+      return a.start - b.start;
+    });
+  }, [working, passage]);
 
   /*
    * Which sources backed an entity is the most useful thing a validator can
@@ -1323,6 +1387,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
   const lineNumberFor = useCallback(
     (span) => {
+      if (span?.field === 'metadata') return 'Meta';
       const i = sentences.findIndex((s) => span.start >= s.start && span.start < s.end);
       return i >= 0 ? i + 1 : null;
     },

@@ -70,6 +70,7 @@ export function AnnotationProvider({ children }) {
         annotatorRef.current.onAddEntity({
           text: selectedSpan.text,
           label,
+          ...(selectedSpan.field === 'metadata' ? { field: 'metadata' } : {}),
           ...(subtype ? { subtype } : {}),
           start: selectedSpan.globalStart,
           end: selectedSpan.globalEnd,
