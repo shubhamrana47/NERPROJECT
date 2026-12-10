@@ -628,3 +628,27 @@ export function cleanAttributes(attrs) {
   }
   return Object.keys(out).length > 0 ? out : undefined;
 }
+
+/**
+ * Filters an existing attributes object against the allowed attributes of a new
+ * entity type. Preserves compatible attributes and reports how many incompatible
+ * attributes were dropped.
+ */
+export function filterAttributesForEntity(entityType, attrs) {
+  const cleaned = cleanAttributes(attrs);
+  if (!cleaned) return { attributes: undefined, droppedCount: 0 };
+  const allowed = new Set(getAllowedAttributes(entityType));
+  const kept = {};
+  let droppedCount = 0;
+  for (const [k, v] of Object.entries(cleaned)) {
+    if (allowed.has(k) && isValidAttributeValue(k, v)) {
+      kept[k] = v;
+    } else {
+      droppedCount += 1;
+    }
+  }
+  return {
+    attributes: Object.keys(kept).length > 0 ? kept : undefined,
+    droppedCount,
+  };
+}

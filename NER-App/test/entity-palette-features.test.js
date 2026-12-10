@@ -470,3 +470,126 @@ test('backend exports preserve type, subtype, and optional attributes cleanly', 
     water_regime: 'irrigated',
   });
 });
+
+test('Option 1 + Option 2: user can change entity type inline in Attributes panel or via Entity labels tab in Annotate mode with attribute pruning', async (t) => {
+  const dom = setupDom();
+  require(getHarnessBundle());
+  const mounted = await globalThis.__mount('tagged');
+  t.after(() => mounted.unmount?.());
+
+  const palette = [...mounted.host.querySelectorAll('aside')].find((a) =>
+    a.textContent.includes('Entity labels')
+  );
+  assert.ok(palette, 'Entity labels sidebar must be present');
+
+  // Click existing tagged span "wheat" (Crop) to focus it
+  const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
+    (el) => el.textContent.trim().toLowerCase() === 'wheat'
+  );
+  assert.ok(taggedSpan, 'Tagged wheat span exists in passage');
+  await globalThis.__act(async () => {
+    taggedSpan.click();
+  });
+
+  // Switch to Attributes tab and set one shared attribute (polarity) and one Crop-only attribute (crop_group)
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="tab-entity-attributes"]').click();
+  });
+
+  const nativeSetter = Object.getOwnPropertyDescriptor(
+    dom.window.HTMLSelectElement.prototype,
+    'value'
+  ).set;
+
+  const polaritySelect = palette.querySelector('[data-attr-input="polarity"]');
+  const cropGroupSelect = palette.querySelector('[data-attr-input="crop_group"]');
+  assert.ok(polaritySelect && cropGroupSelect, 'Crop attributes render');
+
+  await globalThis.__act(async () => {
+    nativeSetter.call(polaritySelect, 'positive');
+    polaritySelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  await globalThis.__act(async () => {
+    nativeSetter.call(cropGroupSelect, 'pulse');
+    cropGroupSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+
+  // Option 1: Change entity type inline from Attributes panel (Crop -> Pesticide)
+  const changeTypeBtn = palette.querySelector('[data-testid="attributes-change-type-btn"]');
+  assert.ok(changeTypeBtn, 'Inline change-type button renders in Attributes panel');
+  await globalThis.__act(async () => {
+    changeTypeBtn.click();
+  });
+
+  const picker = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
+  assert.ok(picker, 'LabelPicker popover opens from Attributes panel');
+  const pesticideOption = picker.querySelector('[data-picker-entity="Pesticide"]');
+  assert.ok(pesticideOption, 'Pesticide option exists in inline LabelPicker');
+  await globalThis.__act(async () => {
+    pesticideOption.click();
+  });
+
+  // Verify Attributes panel updated immediately to Pesticide, keeping polarity and dropping crop_group
+  assert.ok(
+    palette.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Pesticide'),
+    'Inline entity button updates to Pesticide'
+  );
+  assert.equal(
+    palette.querySelector('[data-attr-input="polarity"]').value,
+    'positive',
+    'Compatible polarity attribute is preserved across entity type change'
+  );
+  assert.equal(
+    palette.querySelector('[data-attr-input="crop_group"]'),
+    null,
+    'Incompatible Crop-only attribute is removed after changing to Pesticide'
+  );
+  assert.ok(
+    palette.querySelector('[data-attr-input="formulation_type"]'),
+    'New Pesticide-specific attributes render immediately'
+  );
+
+  // Option 2: Switch to Entity labels tab in Annotate mode and click Disease to relabel in place
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="tab-entity-labels"]').click();
+  });
+
+  const banner = palette.querySelector('[data-testid="relabel-context-banner"]');
+  assert.ok(banner && banner.textContent.includes('Relabeling') && banner.textContent.includes('wheat'),
+    'Relabel context banner shows the focused span'
+  );
+  assert.equal(
+    palette.querySelector('[data-entity-card="Pesticide"]').getAttribute('data-entity-current'),
+    'true',
+    'Current entity card is highlighted'
+  );
+
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-entity-card="Disease"]').click();
+  });
+
+  // Automatically returns to Attributes panel with Disease attributes
+  const attrPanelAfter = palette.querySelector('[data-testid="entity-attributes-panel"]');
+  assert.ok(attrPanelAfter, 'Clicking a label in Entity labels tab relabels and opens Attributes');
+  assert.ok(
+    attrPanelAfter.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Disease'),
+    'Entity relabeled to Disease in Annotate mode without re-selecting text'
+  );
+  assert.ok(
+    attrPanelAfter.querySelector('[data-attr-input="severity"]'),
+    'Disease attributes appear immediately after relabeling'
+  );
+
+  // Done button in relabel banner clears focus
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="tab-entity-labels"]').click();
+  });
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="clear-relabel-target-btn"]').click();
+  });
+  assert.equal(
+    palette.querySelector('[data-testid="relabel-context-banner"]'),
+    null,
+    'Clicking Done clears the relabel context banner'
+  );
+});

@@ -15,6 +15,7 @@ import AnnotationBottomBar from '../components/AnnotationBottomBar.jsx';
 import UnsavedChangesModal from '../components/UnsavedChangesModal.jsx';
 import { useAnnotation } from '../context/AnnotationContext.jsx';
 import { computeStatsLocal, sameSpans, stripTempId } from '../utils/annotationState.js';
+import { filterAttributesForEntity } from '../utils/entityAttributes.js';
 import { getTopWordsByLabel } from '../utils/textUtils.jsx';
 
 /** How far ahead of the annotator the model is kept. */
@@ -505,9 +506,16 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           (target._id && e._id === target._id) ||
           (e.start === target.start && e.end === target.end);
         if (!match) return e;
-        const hasLabelChange = changes.label && changes.label !== e.label;
+        const hasLabelChange = Boolean(changes.label && changes.label !== e.label);
         const prevFirstPlace = e.originalLabel || e.label;
         const initialRunnerUp = e.originalRunnerUp !== undefined ? e.originalRunnerUp : e.runnerUp;
+        const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
+        const nextAttributes =
+          hasLabelChange && !('attributes' in changes)
+            ? filterAttributesForEntity(changes.label, e.attributes).attributes
+            : 'attributes' in changes
+              ? changes.attributes
+              : e.attributes;
         return {
           ...e,
           status: 'edited',
@@ -516,6 +524,8 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           ...changes,
           ...(hasLabelChange
             ? {
+                subtype: nextSubtype,
+                attributes: nextAttributes,
                 originalLabel: prevFirstPlace,
                 originalRunnerUp: initialRunnerUp,
                 runnerUp: prevFirstPlace,
@@ -530,7 +540,20 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       const match =
         (target._id && String(prev._id) === String(target._id)) ||
         (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
-      return match ? { ...prev, ...changes } : prev;
+      if (!match) return prev;
+      const hasLabelChange = Boolean(changes.label && changes.label !== prev.label);
+      const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
+      const nextAttributes =
+        hasLabelChange && !('attributes' in changes)
+          ? filterAttributesForEntity(changes.label, prev.attributes).attributes
+          : 'attributes' in changes
+            ? changes.attributes
+            : prev.attributes;
+      return {
+        ...prev,
+        ...changes,
+        ...(hasLabelChange ? { subtype: nextSubtype, attributes: nextAttributes } : {}),
+      };
     });
     if (annotation?.setActiveEditingEntity) {
       annotation.setActiveEditingEntity((prev) => {
@@ -538,7 +561,20 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         const match =
           (target._id && String(prev._id) === String(target._id)) ||
           (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
-        return match ? { ...prev, ...changes } : prev;
+        if (!match) return prev;
+        const hasLabelChange = Boolean(changes.label && changes.label !== prev.label);
+        const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
+        const nextAttributes =
+          hasLabelChange && !('attributes' in changes)
+            ? filterAttributesForEntity(changes.label, prev.attributes).attributes
+            : 'attributes' in changes
+              ? changes.attributes
+              : prev.attributes;
+        return {
+          ...prev,
+          ...changes,
+          ...(hasLabelChange ? { subtype: nextSubtype, attributes: nextAttributes } : {}),
+        };
       });
     }
     setIsDirty(true);
@@ -574,9 +610,20 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           if (decision === 'unreviewed') {
             return { ...e, validationStatus: 'added', status: 'approved', source: 'human' };
           }
-          return decision === 'relabelled'
-            ? { ...e, label: nextLabel || e.label, subtype: nextSubtype || undefined, isManual: true }
-            : e;
+          if (decision === 'relabelled') {
+            const targetLabel = nextLabel || e.label;
+            const labelChanged = Boolean(nextLabel && nextLabel !== e.label);
+            return {
+              ...e,
+              label: targetLabel,
+              subtype: nextSubtype || undefined,
+              attributes: labelChanged
+                ? filterAttributesForEntity(targetLabel, e.attributes).attributes
+                : e.attributes,
+              isManual: true,
+            };
+          }
+          return e;
         }
 
         if (decision === 'unreviewed') {
@@ -612,10 +659,15 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         );
         const prevFirstPlace = e.originalLabel || baseline?.label || e.label;
         const initialRunnerUp = e.originalRunnerUp !== undefined ? e.originalRunnerUp : (e.runnerUp || baseline?.runnerUp);
+        const targetLabel = nextLabel || e.label;
+        const labelChanged = Boolean(nextLabel && nextLabel !== e.label);
         return {
           ...e,
-          label: nextLabel || e.label,
+          label: targetLabel,
           subtype: nextSubtype || undefined,
+          attributes: labelChanged
+            ? filterAttributesForEntity(targetLabel, e.attributes).attributes
+            : e.attributes,
           originalLabel: prevFirstPlace,
           originalRunnerUp: initialRunnerUp,
           runnerUp: prevFirstPlace,
@@ -628,30 +680,40 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       })
     );
 
-    setFocusedSpan((prev) => {
+    const applyDecisionToFocus = (prev) => {
       if (!prev) return prev;
       const match =
         (target._id && String(prev._id) === String(target._id)) ||
         (Number(prev.start) === Number(target.start) && Number(prev.end) === Number(target.end));
       if (!match) return prev;
       if (decision === 'relabelled') {
+        const targetLabel = nextLabel || prev.label;
+        const labelChanged = Boolean(nextLabel && nextLabel !== prev.label);
         return {
           ...prev,
-          label: nextLabel || prev.label,
+          label: targetLabel,
           subtype: nextSubtype || undefined,
+          attributes: labelChanged
+            ? filterAttributesForEntity(targetLabel, prev.attributes).attributes
+            : prev.attributes,
           originalLabel: prev.originalLabel || prev.label,
-          validationStatus: 'relabelled',
+          validationStatus: prev.validationStatus === 'added' ? 'added' : 'relabelled',
           status: 'edited',
           isManual: true,
         };
       }
       return { ...prev, validationStatus: decision };
-    });
+    };
+
+    setFocusedSpan(applyDecisionToFocus);
+    if (annotation?.setActiveEditingEntity) {
+      annotation.setActiveEditingEntity(applyDecisionToFocus);
+    }
 
     setIsDirty(true);
     isDirtyRef.current = true;
     setMessage('');
-  }, [passage?.originalEntities]);
+  }, [passage?.originalEntities, annotation]);
 
   const deleteEntity = useCallback((target) => {
     const tOrigStart = target.originalStart !== undefined ? Number(target.originalStart) : Number(target.start);
@@ -731,18 +793,23 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
   /*
    * The label sidebar applies to whichever passage is open. Adding works in
-   * both workflows; what validation adds is onRelabel, so that a label click
-   * with nothing selected corrects the entity in focus instead.
+   * both workflows, and when nothing is dragged/selected, clicking a label or
+   * pressing 1-9 relabels the focused entity in place in both Annotate and
+   * Validation modes.
    */
   useEffect(() => {
+    const relabelTarget = focusedSpan || annotation?.activeEditingEntity;
     annotation?.registerLineAnnotator?.({
       onAddEntity: addEntity,
       onUpdateEntity: updateEntity,
       onDeleteEntity: deleteEntity,
-      onRelabel: isValidation
+      onRelabel: relabelTarget
         ? (label, subtype) => {
-            const target = focusedSpan || annotation?.activeEditingEntity;
-            if (target) decideEntity(target, 'relabelled', label, subtype);
+            if (isValidation) {
+              decideEntity(relabelTarget, 'relabelled', label, subtype);
+            } else {
+              updateEntity(relabelTarget, { label, subtype: subtype || undefined });
+            }
           }
         : null,
     });
@@ -1359,6 +1426,10 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
                 <EntityPaletteSidebar
                   isValidation={isValidation}
                   focusedSpan={focusedSpan}
+                  onClearFocus={() => {
+                    setFocusedSpan(null);
+                    annotation?.setActiveEditingEntity?.(null);
+                  }}
                   modelSpans={(passage.originalEntities || []).length}
                   manualSpans={
                     workingSpans.filter((e) => e.source === 'human' || e.status === 'edited').length

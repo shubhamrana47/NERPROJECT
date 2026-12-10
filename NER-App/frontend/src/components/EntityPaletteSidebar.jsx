@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { ChevronDown, Search, SlidersHorizontal, Tags, X } from 'lucide-react';
+import { Check, ChevronDown, Search, SlidersHorizontal, Tags, X } from 'lucide-react';
 import { useAnnotation } from '../context/AnnotationContext.jsx';
+import { LabelPicker } from './SpanListPanel.jsx';
 import {
   ENTITY_TYPES,
   ENTITY_SHORTCUTS,
@@ -18,6 +19,7 @@ import {
   formatAttributeLabel,
   formatAttributeOption,
   cleanAttributes,
+  filterAttributesForEntity,
 } from '../utils/entityAttributes.js';
 
 /**
@@ -31,6 +33,7 @@ function EntityCard({
   count,
   shortcut,
   armed,
+  isCurrent = false,
   subtypes,
   isOpen,
   onPick,
@@ -47,6 +50,8 @@ function EntityCard({
       <button
         type="button"
         data-entity-card={type}
+        data-entity-current={isCurrent ? 'true' : undefined}
+        aria-pressed={isCurrent || undefined}
         onClick={() => onPick(type)}
         onMouseEnter={(e) =>
           onHover?.({
@@ -58,18 +63,25 @@ function EntityCard({
         }
         onMouseLeave={() => onHover?.(null)}
         className={`group relative flex flex-col justify-between rounded-md border px-3 py-1.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${
-          armed
-            ? 'border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
-            : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/80 shadow-2xs'
+          isCurrent
+            ? 'border-ink bg-paper/80 shadow-xs'
+            : armed
+              ? 'border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
+              : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/80 shadow-2xs'
         }`}
         aria-label={desc ? `${formatted}: ${desc}` : formatted}
       >
         <div className="flex items-center justify-between gap-1 w-full">
-          <span
-            className="h-[3px] w-3.5 shrink-0 rounded-full"
-            style={{ backgroundColor: border }}
-            aria-hidden="true"
-          />
+          <span className="flex items-center gap-1.5">
+            <span
+              className="h-[3px] w-3.5 shrink-0 rounded-full"
+              style={{ backgroundColor: border }}
+              aria-hidden="true"
+            />
+            {isCurrent && (
+              <Check className="h-3 w-3 shrink-0 text-ink" aria-hidden="true" />
+            )}
+          </span>
           {shortcut && (
             <span className="rounded border border-slate-200 bg-slate-50 px-1 py-px font-mono text-[10px] leading-tight font-medium text-slate-600">
               {shortcut}
@@ -78,7 +90,7 @@ function EntityCard({
         </div>
 
         <div className="mt-1 flex items-baseline justify-between gap-2 w-full leading-snug">
-          <span className="truncate text-[12px] font-medium text-slate-800 group-hover:text-black">
+          <span className={`truncate text-[12px] ${isCurrent ? 'font-semibold text-ink' : 'font-medium text-slate-800 group-hover:text-black'}`}>
             {formatted}
           </span>
           {count > 0 && (
@@ -94,8 +106,8 @@ function EntityCard({
   return (
     <div
       className={`group relative flex items-stretch overflow-hidden rounded-md border transition-all ${
-        isOpen
-          ? 'border-slate-900 bg-white shadow-xs'
+        isOpen || isCurrent
+          ? 'border-ink bg-paper/80 shadow-xs'
           : armed
             ? 'border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
             : 'border-slate-200 bg-white hover:border-slate-400 shadow-2xs'
@@ -104,6 +116,8 @@ function EntityCard({
       <button
         type="button"
         data-entity-card={type}
+        data-entity-current={isCurrent ? 'true' : undefined}
+        aria-pressed={isCurrent || undefined}
         onClick={() => onPick(type)}
         onMouseEnter={(e) =>
           onHover?.({
@@ -118,11 +132,16 @@ function EntityCard({
         aria-label={desc ? `${formatted}: ${desc}` : formatted}
       >
         <div className="flex items-center justify-between gap-1 w-full">
-          <span
-            className="h-[3px] w-3.5 shrink-0 rounded-full"
-            style={{ backgroundColor: border }}
-            aria-hidden="true"
-          />
+          <span className="flex items-center gap-1.5">
+            <span
+              className="h-[3px] w-3.5 shrink-0 rounded-full"
+              style={{ backgroundColor: border }}
+              aria-hidden="true"
+            />
+            {isCurrent && (
+              <Check className="h-3 w-3 shrink-0 text-ink" aria-hidden="true" />
+            )}
+          </span>
           {shortcut && (
             <span className="rounded border border-slate-200 bg-slate-50 px-1 py-px font-mono text-[10px] leading-tight font-medium text-slate-600">
               {shortcut}
@@ -131,7 +150,7 @@ function EntityCard({
         </div>
 
         <div className="mt-1 flex items-baseline justify-between gap-2 w-full leading-snug">
-          <span className="truncate text-[12px] font-medium text-slate-800 group-hover:text-black">
+          <span className={`truncate text-[12px] ${isCurrent ? 'font-semibold text-ink' : 'font-medium text-slate-800 group-hover:text-black'}`}>
             {formatted}
           </span>
           {count > 0 && (
@@ -233,6 +252,7 @@ export default function EntityPaletteSidebar({
   topWordsByLabel = {},
   isValidation = false,
   focusedSpan = null,
+  onClearFocus = null,
   doc = null,
   workingEntities = [],
 }) {
@@ -244,8 +264,11 @@ export default function EntityPaletteSidebar({
   const [hoveredSubtype, setHoveredSubtype] = useState(null);
   const [openDropdown, setOpenDropdown] = useState(null);
   const [activeTab, setActiveTab] = useState('labels');
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
+  const [typePickerRect, setTypePickerRect] = useState(null);
   const searchInputRef = useRef(null);
   const dropdownRef = useRef(null);
+  const typePickerTriggerRef = useRef(null);
 
   const topWordsBySubtype = useMemo(
     () => getTopWordsBySubtype(doc?.segments, 5),
@@ -279,10 +302,18 @@ export default function EntityPaletteSidebar({
   useEffect(() => {
     if (selectedSpan) {
       setActiveTab('labels');
+      setTypePickerOpen(false);
     } else if (!hasTargetEntity) {
       setActiveTab('labels');
+      setTypePickerOpen(false);
     }
   }, [selectedSpan, hasTargetEntity]);
+
+  useEffect(() => {
+    if (activeTab !== 'attributes') {
+      setTypePickerOpen(false);
+    }
+  }, [activeTab]);
 
   // Close subcategory dropdown on outside click or resize
   useEffect(() => {
@@ -311,7 +342,9 @@ export default function EntityPaletteSidebar({
         return;
       }
       if (e.key === 'Escape') {
-        if (openDropdown) {
+        if (typePickerOpen) {
+          setTypePickerOpen(false);
+        } else if (openDropdown) {
           setOpenDropdown(null);
         } else if (search) {
           setSearch('');
@@ -320,14 +353,18 @@ export default function EntityPaletteSidebar({
           clearSelection?.();
         } else if (activeTab === 'attributes') {
           setActiveTab('labels');
-        } else if (activeEditingEntity) {
-          setActiveEditingEntity?.(null);
+        } else if (hasTargetEntity) {
+          if (onClearFocus) {
+            onClearFocus();
+          } else {
+            setActiveEditingEntity?.(null);
+          }
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [openDropdown, search, selectedSpan, activeTab, activeEditingEntity, clearSelection, setActiveEditingEntity]);
+  }, [typePickerOpen, openDropdown, search, selectedSpan, activeTab, hasTargetEntity, clearSelection, onClearFocus, setActiveEditingEntity]);
 
   const shortcutMap = useMemo(() => {
     const map = {};
@@ -356,7 +393,7 @@ export default function EntityPaletteSidebar({
     });
   }, [search, visibleEntityTypes]);
 
-  const armed = Boolean(selectedSpan);
+  const armed = Boolean(selectedSpan || hasTargetEntity);
 
   const handleToggleDropdown = (type, rect) => {
     setHoveredEntity(null);
@@ -367,33 +404,41 @@ export default function EntityPaletteSidebar({
   const handlePick = (type, subtype = undefined) => {
     setOpenDropdown(null);
     setHoveredSubtype(null);
+    setTypePickerOpen(false);
     const displayTag = subtype
       ? `${formatEntityLabel(type)} (${formatSubtypeLabel(subtype)})`
       : formatEntityLabel(type);
 
-    if (isValidation && !selectedSpan) {
-      const target = focusedSpan || activeEditingEntity;
-      if (!target) {
+    if (!selectedSpan) {
+      if (!targetEntity) {
         setJustTagged('');
-        setNotice('Click an entity in the passage first, then pick its correct label.');
+        setNotice(
+          isValidation
+            ? 'Click an entity in the passage first, then pick its correct label.'
+            : 'Select words in the sentence — or click a tagged entity — then pick a label.'
+        );
         setTimeout(() => setNotice(''), 3000);
         return;
       }
+      const { droppedCount } =
+        type !== targetEntity.label
+          ? filterAttributesForEntity(type, targetEntity.attributes)
+          : { droppedCount: 0 };
       applyLabel(type, subtype);
       setSearch('');
       setNotice('');
-      setJustTagged(`${target.text} → ${displayTag}`);
+      setJustTagged(
+        `${targetEntity.text} → ${displayTag}${
+          droppedCount > 0
+            ? ` · cleared ${droppedCount} incompatible ${droppedCount === 1 ? 'attribute' : 'attributes'}`
+            : ''
+        }`
+      );
       setActiveTab('attributes');
-      setTimeout(() => setJustTagged(''), 2600);
+      setTimeout(() => setJustTagged(''), 3000);
       return;
     }
 
-    if (!selectedSpan) {
-      setJustTagged('');
-      setNotice('Select the words in the sentence first, then pick this label.');
-      setTimeout(() => setNotice(''), 3000);
-      return;
-    }
     const text = selectedSpan.text;
     applyLabel(type, subtype);
     setSearch('');
@@ -457,6 +502,7 @@ export default function EntityPaletteSidebar({
       count={entityCounts[type] || 0}
       shortcut={shortcutMap[type]}
       armed={armed}
+      isCurrent={!selectedSpan && hasTargetEntity && targetEntity.label === type}
       subtypes={getEntitySubtypes(type)}
       isOpen={openDropdown?.type === type}
       onPick={handlePick}
@@ -679,9 +725,37 @@ export default function EntityPaletteSidebar({
 
         {activeTab === 'labels' ? (
           <>
-            <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">
-              Click an entity in the passage to put it in focus, then pick a label here to correct it. Use the dropdown arrow on parent entities to pick a subcategory.
-            </p>
+            {hasTargetEntity && !selectedSpan ? (
+              <div
+                data-testid="relabel-context-banner"
+                className="mt-2 flex items-center justify-between gap-2 rounded-md border border-rule-strong bg-paper px-2.5 py-1.5"
+              >
+                <div className="flex min-w-0 items-center gap-1.5 text-[12px]">
+                  <span
+                    className="h-2 w-2 shrink-0 rounded-full"
+                    style={{ backgroundColor: targetColor?.border }}
+                    aria-hidden="true"
+                  />
+                  <span className="shrink-0 text-ink-soft">Relabeling</span>
+                  <span className="truncate font-medium text-ink" title={targetEntity.text}>
+                    “{targetEntity.text}”
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  data-testid="clear-relabel-target-btn"
+                  onClick={() => (onClearFocus ? onClearFocus() : setActiveEditingEntity?.(null))}
+                  className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium text-ink-soft transition hover:bg-sheet hover:text-ink"
+                  title="Stop relabeling this span (Esc)"
+                >
+                  Done
+                </button>
+              </div>
+            ) : (
+              <p className="mt-1.5 text-[12.5px] leading-relaxed text-ink-soft">
+                Select words or click a tagged entity in the passage, then pick a label here. Use the dropdown arrow on parent entities for subcategories.
+              </p>
+            )}
 
             {/* Search input with / shortcut */}
             <div className="relative mt-2.5">
@@ -693,7 +767,7 @@ export default function EntityPaletteSidebar({
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && selectedSpan && matches?.length) {
+                  if (e.key === 'Enter' && (selectedSpan || hasTargetEntity) && matches?.length) {
                     handlePick(matches[0]);
                   }
                 }}
@@ -750,24 +824,50 @@ export default function EntityPaletteSidebar({
                 {setAttrCount} set
               </span>
             </div>
-            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-              <span
-                className="inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11.5px] font-medium"
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              <button
+                ref={typePickerTriggerRef}
+                type="button"
+                data-testid="attributes-change-type-btn"
+                aria-haspopup="dialog"
+                aria-expanded={typePickerOpen}
+                aria-label={`Change entity type from ${formatEntityLabel(targetEntity.label)}`}
+                title="Click to change entity type or subcategory"
+                onClick={() => {
+                  setTypePickerRect(typePickerTriggerRef.current?.getBoundingClientRect() || null);
+                  setTypePickerOpen((prev) => !prev);
+                }}
+                className="inline-flex max-w-full items-center gap-1.5 rounded border px-2 py-1 text-[11.5px] font-medium transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink"
                 style={targetColor || undefined}
               >
                 <span
-                  className="h-1.5 w-1.5 rounded-full"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full"
                   style={{ backgroundColor: targetColor?.border }}
                   aria-hidden="true"
                 />
-                {formatEntityLabel(targetEntity.label)}
-              </span>
-              {targetEntity.subtype && (
-                <span className="rounded border border-rule bg-sheet px-2 py-0.5 text-[11px] text-ink-soft">
-                  {formatSubtypeLabel(targetEntity.subtype)}
-                </span>
-              )}
+                <span className="truncate">{formatEntityLabel(targetEntity.label)}</span>
+                {targetEntity.subtype && (
+                  <span className="truncate text-[11px] opacity-80">
+                    / {formatSubtypeLabel(targetEntity.subtype)}
+                  </span>
+                )}
+                <ChevronDown
+                  className={`h-3 w-3 shrink-0 opacity-75 transition-transform duration-150 ${
+                    typePickerOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
+              <span className="text-[11px] text-ink-faint">Click to change type</span>
             </div>
+            {typePickerOpen && (
+              <LabelPicker
+                span={targetEntity}
+                anchorRect={typePickerRect}
+                onCancel={() => setTypePickerOpen(false)}
+                onPick={(label, subtype) => handlePick(label, subtype)}
+              />
+            )}
           </div>
 
           {allowedAttrs.length > 0 ? (
