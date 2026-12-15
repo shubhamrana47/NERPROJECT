@@ -191,8 +191,8 @@ function EntityCard({
  * Single optional attribute control rendered inside the Attributes tab.
  * - Enum attributes render as strict fixed-option dropdowns.
  * - Numeric attributes (value, min, max) render as validated numeric/ratio inputs.
- * Hovering or focusing the attribute name displays its full description and
- * advisory examples from Attributes table.docx.
+ * Hovering or focusing the attribute name displays its description from
+ * Attributes table.docx.
  */
 function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltipVisible = false }) {
   const label = formatAttributeLabel(attrKey);
@@ -223,7 +223,6 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
       kindLabel: def.kindLabel || '',
       format: def.format || '',
       description: def.description,
-      examples: Array.isArray(def.examples) ? def.examples : [],
       rect: el?.getBoundingClientRect ? el.getBoundingClientRect() : null,
     });
   };
@@ -831,18 +830,6 @@ export default function EntityPaletteSidebar({
             <p className="mt-1.5 rounded bg-white/8 px-2 py-1 font-mono text-[10.5px] leading-snug text-[#c8d4cd]">
               {hoveredAttribute.format}
             </p>
-          )}
-          {hoveredAttribute.examples.length > 0 && (
-            <div className="mt-2 border-t border-white/15 pt-1.5">
-              <p className="text-[10.5px] text-[#a6b2ab]">Examples in advisories</p>
-              <ul className="mt-1 space-y-1">
-                {hoveredAttribute.examples.slice(0, 2).map((ex, idx) => (
-                  <li key={idx} className="text-[11px] leading-snug text-[#d8e0db]">
-                    {ex}
-                  </li>
-                ))}
-              </ul>
-            </div>
           )}
         </div>
       )}

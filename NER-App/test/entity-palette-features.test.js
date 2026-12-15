@@ -445,6 +445,10 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
     getAttributeDescription('polarity'),
     'Hover tooltip shows exact description from Attributes table.docx'
   );
+  assert.ok(
+    !tooltip.textContent.includes('Examples in advisories'),
+    'Hover tooltip does not render advisory examples'
+  );
 
   // Moving mouse away hides the tooltip
   await globalThis.__act(async () => {
