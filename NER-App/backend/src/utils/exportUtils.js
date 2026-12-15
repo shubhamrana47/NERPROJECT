@@ -15,8 +15,8 @@ const CANONICAL_TYPES = [
   'Hydrological phenomena (HYDPH)',
   'InsectPest',
   'Location (LOC)',
+  'Meteorological Phenomenon',
   'Money',
-  'Natural_Disaster',
   'Natural Environment',
   'Organization (ORG)',
   'Other organisms (OTHER)',
@@ -27,11 +27,10 @@ const CANONICAL_TYPES = [
   'Pesticide',
   'Products (PRO)',
   'Quantity',
-  'Rainfall',
   'Symptom',
+  'Temperature (TEMP)',
   'Time (TIME)',
   'Water bodies (WATBO)',
-  'Weather',
   'Weed',
 ];
 
@@ -39,6 +38,7 @@ const CANONICAL_MAP = {
   ...Object.fromEntries(
     CANONICAL_TYPES.map((t) => [t.toLowerCase().replace(/[\s_/-]+/g, ''), t])
   ),
+  meterologicalphenomenon: 'Meteorological Phenomenon',
   variety: 'Cultivar (CUL)',
   cultivar: 'Cultivar (CUL)',
 };

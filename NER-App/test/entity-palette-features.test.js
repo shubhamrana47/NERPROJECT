@@ -96,11 +96,20 @@ function setupDom() {
   return dom;
 }
 
-test('all 30 entities from FINAL_ENTITY_TABLE.docx are listed strictly alphabetically with verbatim descriptions', () => {
-  assert.equal(ENTITY_TYPES.length, 30, 'Exactly 30 parent entities from FINAL_ENTITY_TABLE.docx');
-  assert.ok(
-    !ENTITY_TYPES.includes('Meteorological phenomena (METPH)'),
-    'Meteorological phenomena (METPH) must not be present in ENTITY_TYPES'
+test('all 29 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictly alphabetically with verbatim descriptions', () => {
+  assert.equal(ENTITY_TYPES.length, 29, 'Exactly 29 active parent entities from FINAL_ENTITY_TABLE (1).docx');
+  for (const discarded of ['Weather', 'Natural_Disaster', 'Rainfall', 'Meteorological phenomena (METPH)']) {
+    assert.ok(
+      !ENTITY_TYPES.includes(discarded),
+      `Discarded entity "${discarded}" must not be present in ENTITY_TYPES`
+    );
+  }
+  assert.ok(ENTITY_TYPES.includes('Meteorological Phenomenon'), 'Meteorological Phenomenon is present');
+  assert.ok(ENTITY_TYPES.includes('Temperature (TEMP)'), 'Temperature (TEMP) is present');
+  assert.deepEqual(
+    [...ENTITY_TYPES].sort(),
+    Object.keys(ENTITY_ALLOWED_ATTRIBUTES).sort(),
+    'ENTITY_TYPES and ENTITY_ALLOWED_ATTRIBUTES must stay 100% synced'
   );
 
   const sortedByDisplay = [...ENTITY_TYPES].sort((a, b) =>
@@ -133,25 +142,35 @@ test('all 30 entities from FINAL_ENTITY_TABLE.docx are listed strictly alphabeti
   assert.equal(ENTITY_DESCRIPTIONS.Weed, 'Names of weeds');
 });
 
-test('only the 7 hierarchical parents from FINAL_ENTITY_TABLE.docx have subcategories', () => {
+test('only the 8 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subcategories', () => {
   const expectedParents = [
     'Crop',
     'Disease',
     'Fertilizer',
     'InsectPest',
+    'Meteorological Phenomenon',
     'Natural Environment',
     'Pesticide',
     'Symptom',
   ];
   assert.deepEqual(Object.keys(ENTITY_SUBTYPES).sort(), expectedParents.sort());
-  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 23, '23 flat entities');
+  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 21, '21 flat entities');
   assert.equal(SUBSUMED_ENTITY_TYPES.size, 0, 'No hidden subsumed entities');
 
   assert.equal(getEntitySubtypes('Crop').length, 3);
   assert.equal(getEntitySubtypes('Disease').length, 5);
   assert.equal(getEntitySubtypes('Fertilizer').length, 6);
   assert.equal(getEntitySubtypes('InsectPest').length, 3);
-  assert.equal(getEntitySubtypes('Natural Environment').length, 12);
+  assert.equal(getEntitySubtypes('Meteorological Phenomenon').length, 2);
+  assert.deepEqual(
+    getEntitySubtypes('Meteorological Phenomenon').map((s) => s.name),
+    ['Meteorological Disasters', 'Weather Conditions']
+  );
+  assert.equal(getEntitySubtypes('Natural Environment').length, 11);
+  assert.ok(
+    !getEntitySubtypes('Natural Environment').some((s) => s.name === 'Sunshine'),
+    'Discarded red subtype Sunshine must not be present under Natural Environment'
+  );
   assert.equal(getEntitySubtypes('Pesticide').length, 7);
   assert.equal(getEntitySubtypes('Symptom').length, 1);
 
@@ -314,7 +333,7 @@ test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations wor
   assert.equal(preds[0].label, 'Crop');
 });
 
-test('UI renders all 30 entities strictly A-Z with subcategory dropdowns only on the 7 parents and contextual Attributes tab inside Entity labels panel', async (t) => {
+test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns only on the 8 parents and contextual Attributes tab inside Entity labels panel', async (t) => {
   const dom = setupDom();
   require(getHarnessBundle());
   const mounted = await globalThis.__mount('tagged');
@@ -337,21 +356,30 @@ test('UI renders all 30 entities strictly A-Z with subcategory dropdowns only on
   assert.ok(entityGrid.className.includes('gap-y-2'), 'Entity grid has increased vertical gap');
 
   const cardButtons = [...palette.querySelectorAll('[data-entity-card]')];
-  assert.equal(cardButtons.length, 30, 'All 30 entity cards render');
+  assert.equal(cardButtons.length, 29, 'All 29 active entity cards render');
   const renderedTypes = cardButtons.map((b) => b.getAttribute('data-entity-card'));
   const expectedOrder = [...ENTITY_TYPES].sort((a, b) =>
     formatEntityLabel(a).localeCompare(formatEntityLabel(b))
   );
   assert.deepEqual(renderedTypes, expectedOrder, 'Rendered entity cards are strictly alphabetical A-Z');
 
-  // Verify dropdown toggles render exclusively for the 7 hierarchical parents
+  // Verify dropdown toggles render exclusively for the 8 hierarchical parents
   const toggles = [...palette.querySelectorAll('[data-subtype-toggle]')].map((b) =>
     b.getAttribute('data-subtype-toggle')
   );
   assert.deepEqual(
     toggles.sort(),
-    ['Crop', 'Disease', 'Fertilizer', 'InsectPest', 'Natural Environment', 'Pesticide', 'Symptom'],
-    'Dropdown toggles exist only on the 7 hierarchical parents'
+    [
+      'Crop',
+      'Disease',
+      'Fertilizer',
+      'InsectPest',
+      'Meteorological Phenomenon',
+      'Natural Environment',
+      'Pesticide',
+      'Symptom',
+    ],
+    'Dropdown toggles exist only on the 8 hierarchical parents'
   );
 
   // Open Crop dropdown and check exact subcategories from FINAL_ENTITY_TABLE.docx

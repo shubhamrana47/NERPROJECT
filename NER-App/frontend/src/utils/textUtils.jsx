@@ -13,8 +13,8 @@ export const ENTITY_TYPES = [
   'Hydrological phenomena (HYDPH)',
   'InsectPest',
   'Location (LOC)',
+  'Meteorological Phenomenon',
   'Money',
-  'Natural_Disaster',
   'Natural Environment',
   'Organization (ORG)',
   'Other organisms (OTHER)',
@@ -25,11 +25,10 @@ export const ENTITY_TYPES = [
   'Pesticide',
   'Products (PRO)',
   'Quantity',
-  'Rainfall',
   'Symptom',
+  'Temperature (TEMP)',
   'Time (TIME)',
   'Water bodies (WATBO)',
-  'Weather',
   'Weed',
 ];
 
@@ -53,9 +52,9 @@ export const ENTITY_COLOR_MAP = {
   'Hydrological phenomena (HYDPH)':   { bg: '#DBEAFE', text: '#1E40AF', border: '#2563EB', dot: '#3B82F6' },
   InsectPest:                         { bg: '#FFEDD5', text: '#9A3412', border: '#F97316', dot: '#F97316' },
   'Location (LOC)':                   { bg: '#E6F8F5', text: '#115E59', border: '#0D9488', dot: '#0D9488' },
+  'Meteorological Phenomenon':        { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
   Money:                              { bg: '#DCFCE7', text: '#166534', border: '#15803D', dot: '#16A34A' },
   'Natural Environment':              { bg: '#F5EFEB', text: '#574127', border: '#92791A', dot: '#92791A' },
-  Natural_Disaster:                   { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
   'Organization (ORG)':               { bg: '#EBF2FE', text: '#1E3A8A', border: '#3B82F6', dot: '#3B82F6' },
   'Other organisms (OTHER)':          { bg: '#ECFCCB', text: '#3F6212', border: '#65A30D', dot: '#84CC16' },
   Other_Quantity:                     { bg: '#EDE9FE', text: '#4C1D95', border: '#6D28D9', dot: '#7C3AED' },
@@ -65,13 +64,15 @@ export const ENTITY_COLOR_MAP = {
   Pesticide:                          { bg: '#E0F8F6', text: '#0F766E', border: '#14B8A6', dot: '#14B8A6' },
   'Products (PRO)':                   { bg: '#FEF9C3', text: '#854D0E', border: '#CA8A04', dot: '#EAB308' },
   Quantity:                           { bg: '#F3E8FF', text: '#6B21A8', border: '#9333EA', dot: '#A855F7' },
-  Rainfall:                           { bg: '#BAE6FD', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
   Symptom:                            { bg: '#FFF1F2', text: '#9F1239', border: '#E11D48', dot: '#FB7185' },
+  'Temperature (TEMP)':               { bg: '#FCE7F3', text: '#9D174D', border: '#DB2777', dot: '#EC4899' },
   'Time (TIME)':                      { bg: '#FEECEE', text: '#9F1239', border: '#E11D48', dot: '#E11D48' },
   'Water bodies (WATBO)':             { bg: '#CCFBF1', text: '#115E59', border: '#0D9488', dot: '#14B8A6' },
-  Weather:                            { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
   Weed:                               { bg: '#DCFCE7', text: '#15803D', border: '#16A34A', dot: '#22C55E' },
   // Legacy color fallbacks for pre-existing uploaded JSONL spans
+  Natural_Disaster:                   { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
+  Rainfall:                           { bg: '#BAE6FD', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
+  Weather:                            { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
   Chemical:                           { bg: '#E0F8F6', text: '#0F766E', border: '#14B8A6', dot: '#14B8A6' },
   Date_and_Time:                      { bg: '#FEECEE', text: '#9F1239', border: '#E11D48', dot: '#E11D48' },
   Organism:                           { bg: '#FFEDD5', text: '#9A3412', border: '#F97316', dot: '#F97316' },
@@ -146,7 +147,7 @@ export function getEntityDotColor(label) {
 }
 
 /**
- * Verbatim descriptions for all 30 entity types strictly from FINAL_ENTITY_TABLE.docx.
+ * Verbatim descriptions for all 29 active entity types strictly from FINAL_ENTITY_TABLE (1).docx.
  */
 export const ENTITY_DESCRIPTIONS = {
   Agri_Waste: 'Items of Agricultural wastes',
@@ -161,9 +162,9 @@ export const ENTITY_DESCRIPTIONS = {
   'Hydrological phenomena (HYDPH)': 'Regular hydrological events and water hazards/disasters in one category (Sec. 2.4 applies the meteorology principle to hydrology). In the data this covers waterlogging, flooding, excess water, flood irrigation and transpiration.',
   InsectPest: 'InsectPest subcategories: ArachnidaPest, InsectaPest, OtherPest.',
   'Location (LOC)': 'Named geographic regions and places. Imprecise agricultural areas such as "soybean area" or "Mulberry Garden" are excluded (Sec. 2.4).',
+  'Meteorological Phenomenon': 'Meteorological Phenomenon subcategories: Meteorological Disasters, Weather Conditions.',
   Money: 'Any currency, money amount',
-  'Natural Environment': 'Natural Environment subcategories: AirCO2Concentration, AirHumidity, AirTemperature, SoilMoisture, SoilNutrientElements, SoilpH, SoilSalinity, SoilTemperature, SoilType, Sunshine, Water, WindSpeed.',
-  Natural_Disaster: 'Any disaster effecting plant growth',
+  'Natural Environment': 'Natural Environment subcategories: AirCO2Concentration, AirHumidity, AirTemperature, SoilMoisture, SoilNutrientElements, SoilpH, SoilSalinity, SoilTemperature, SoilType, Water, WindSpeed.',
   'Organization (ORG)': 'Named institutions, research institutes, companies, and political/social organizations (many added via the 504 public-NER sentences).',
   'Other organisms (OTHER)': 'Non-agricultural wild flora/fauna (merged per Sec. 2.2) and taxonomic ranks such as Order, Family and Genus (per Sec. 2.4). The data also includes ranks such as subphylum.',
   Other_Quantity: 'Other Quantity, and Measurements',
@@ -173,11 +174,10 @@ export const ENTITY_DESCRIPTIONS = {
   Pesticide: 'Pesticide subcategories: Acaricide, Fungicide, Herbicide, Insecticide, PlantGrowthRegulator, Rodenticide, Synergist.',
   'Products (PRO)': 'Processed, harvested, or derived agricultural, aquatic, or forage commodities.',
   Quantity: 'Any crops, fruits, etc. quantity',
-  Rainfall: 'rainfall measurement, rainwater, etc.',
   Symptom: 'Symptoms: generally refer to the pathological characteristics of plant physiology, tissue structure, and morphology caused by diseases, insect pests, nutrient deficiency, and adverse environments.',
+  'Temperature (TEMP)': 'Quantitative temperature values, thresholds, and ranges (accumulated heat, crop growth/storage limits).',
   'Time (TIME)': 'Calendar months, dates, dekads, seasons, durations, and relative time expressions.',
   'Water bodies (WATBO)': 'Specific surface/subsurface water bodies and aquatic habitats. A bare generic "freshwater" is not treated as an entity mention (implied by the error analysis in Sec. 4.4, not stated as a rule).',
-  Weather: 'Any weather related information',
   Weed: 'Names of weeds',
 };
 

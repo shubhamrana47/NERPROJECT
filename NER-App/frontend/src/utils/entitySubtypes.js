@@ -1,6 +1,6 @@
 /**
  * Strictly paper-sourced Parent -> Level-1 Subcategory hierarchy and descriptions
- * extracted verbatim from FINAL_ENTITY_TABLE.docx.
+ * synced with FINAL_ENTITY_TABLE (1).docx (red discarded entities excluded).
  */
 
 export const ENTITY_SUBTYPES = {
@@ -80,6 +80,16 @@ export const ENTITY_SUBTYPES = {
       "description": "Other pests: a type of insect damage caused by the invasion of animals other than Insecta and Arachnida to plants."
     }
   ],
+  "Meteorological Phenomenon": [
+    {
+      "name": "Meteorological Disasters",
+      "description": "Severe Meteorological hazards affecting crop"
+    },
+    {
+      "name": "Weather Conditions",
+      "description": "Normal weather states, forecasts, sky cover, routine rainfall, humidity, and sunshine conditions."
+    }
+  ],
   "Natural Environment": [
     {
       "name": "AirCO2Concentration",
@@ -116,10 +126,6 @@ export const ENTITY_SUBTYPES = {
     {
       "name": "SoilType",
       "description": "Soil type only indicates specific professional terms such as clay, loam, alluvial loam, sandy loam, or professional terms with short qualifiers."
-    },
-    {
-      "name": "Sunshine",
-      "description": "Sunshine only indicates light intensity values, intensity ranges, and related words describing light."
     },
     {
       "name": "Water",
@@ -196,9 +202,6 @@ export const INDEPENDENT_ENTITIES = {
   "Money": {
     "description": "Any currency, money amount"
   },
-  "Natural_Disaster": {
-    "description": "Any disaster effecting plant growth"
-  },
   "Organization (ORG)": {
     "description": "Named institutions, research institutes, companies, and political/social organizations (many added via the 504 public-NER sentences)."
   },
@@ -223,17 +226,14 @@ export const INDEPENDENT_ENTITIES = {
   "Quantity": {
     "description": "Any crops, fruits, etc. quantity"
   },
-  "Rainfall": {
-    "description": "rainfall measurement, rainwater, etc."
+  "Temperature (TEMP)": {
+    "description": "Quantitative temperature values, thresholds, and ranges (accumulated heat, crop growth/storage limits)."
   },
   "Time (TIME)": {
     "description": "Calendar months, dates, dekads, seasons, durations, and relative time expressions."
   },
   "Water bodies (WATBO)": {
     "description": "Specific surface/subsurface water bodies and aquatic habitats. A bare generic \"freshwater\" is not treated as an entity mention (implied by the error analysis in Sec. 4.4, not stated as a rule)."
-  },
-  "Weather": {
-    "description": "Any weather related information"
   },
   "Weed": {
     "description": "Names of weeds"
