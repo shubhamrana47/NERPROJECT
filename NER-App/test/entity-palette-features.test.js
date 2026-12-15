@@ -47,7 +47,9 @@ const {
   ATTRIBUTE_DEFINITIONS,
   ENTITY_ALLOWED_ATTRIBUTES,
   getAllowedAttributes,
+  getAttributeDescription,
   isValidAttributeValue,
+  parseAttributeValue,
   cleanAttributes,
 } = bundleModule(path.join('utils', 'entityAttributes.js'), 'entityAttributes.cjs');
 
@@ -166,13 +168,33 @@ test('only the 7 hierarchical parents from FINAL_ENTITY_TABLE.docx have subcateg
   assert.deepEqual(getEntitySubtypes('Location (LOC)'), []);
 });
 
-test('attribute schema reflects cleaned 36-attribute schema (Sections 4.1 & 4.2 applied)', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 36, '36 attribute definitions');
-  assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 30, '30 entities configured with attributes');
+test('attribute schema is synced with Attributes table.docx (33 deduplicated attributes with descriptions)', () => {
+  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 33, '33 attribute definitions synced with Attributes table.docx');
+  assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 29, '29 active entities configured in ENTITY_ALLOWED_ATTRIBUTES');
+
+  // Discarded red entities from FINAL_ENTITY_TABLE (1).docx must not exist in ENTITY_ALLOWED_ATTRIBUTES
+  for (const discarded of ['Weather', 'Natural_Disaster', 'Rainfall', 'Sunshine']) {
+    assert.equal(ENTITY_ALLOWED_ATTRIBUTES[discarded], undefined, `Discarded entity "${discarded}" must not be listed`);
+  }
+
+  // Active replacement entities must be configured
+  assert.ok(getAllowedAttributes('Meteorological Phenomenon').includes('severity'));
+  assert.ok(!getAllowedAttributes('Meteorological Phenomenon', 'Weather Conditions').includes('severity'));
+  assert.ok(getAllowedAttributes('Meteorological Phenomenon', 'Meteorological Disasters').includes('severity'));
+  assert.deepEqual(getAllowedAttributes('Temperature (TEMP)'), [
+    'direction',
+    'value',
+    'min',
+    'max',
+    'qualitative_level',
+    'operator',
+    'unit',
+  ]);
 
   assert.deepEqual(getAllowedAttributes('Crop'), [
     'polarity',
     'crop_group',
+    'crop_subtype',
     'water_regime',
     'sowing_window',
     'planting_cycle',
@@ -180,15 +202,25 @@ test('attribute schema reflects cleaned 36-attribute schema (Sections 4.1 & 4.2 
     'physical_damage_loss',
     'purity_status',
   ]);
-  assert.deepEqual(getAllowedAttributes('Weather'), ['polarity', 'certainty', 'probability']);
+  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['polarity', 'time_role']);
+  assert.ok(getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
+  assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('direction'));
   assert.ok(!getAllowedAttributes('Weed').includes('purity_status'));
-  assert.ok(!getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
-  assert.equal(cleanAttributes({ polarity: 'positive', empty: '', nil: null }).polarity, 'positive');
+  assert.equal(cleanAttributes({ polarity: 'positive', value: 55, empty: '', nil: null }).polarity, 'positive');
+  assert.equal(cleanAttributes({ polarity: 'positive', value: 55 }).value, 55);
   assert.equal(cleanAttributes({ a: '', b: null }), undefined);
 
-  // Removed attributes from Section 4.1 must not exist
+  // Deduplicated / removed attributes must not exist
   for (const removed of [
-    'crop_subtype',
+    'probability',
+    'chemical_class',
+    'origin_type',
+    'target_spectrum',
+    'cropping_system',
+    'equipment_role',
+    'quality_metric',
+    'soil_property',
+    'application_method',
     'temporal_scope',
     'spatial_scope',
     'soil_texture',
@@ -196,33 +228,63 @@ test('attribute schema reflects cleaned 36-attribute schema (Sections 4.1 & 4.2 
     'nutrient_tier',
     'causal_agent',
     'etl_threshold',
-    'application_method',
     'agronomic_suitability',
   ]) {
     assert.equal(ATTRIBUTE_DEFINITIONS[removed], undefined, `Removed attribute "${removed}" must not exist`);
   }
 
-  // Every attribute must be a fixed enum with predefined options (no free-text or custom input)
+  // Every attribute must have a valid kind and non-empty description from Attributes table.docx
   for (const [attrKey, def] of Object.entries(ATTRIBUTE_DEFINITIONS)) {
-    assert.equal(def.kind, 'enum', `Attribute "${attrKey}" must use fixed kind="enum"`);
     assert.ok(
-      Array.isArray(def.values) && def.values.length > 0,
-      `Attribute "${attrKey}" must define non-empty fixed dropdown values`
+      ['enum', 'number', 'numeric_or_ratio'].includes(def.kind),
+      `Attribute "${attrKey}" must have a supported kind`
     );
+    assert.ok(
+      typeof def.description === 'string' && def.description.length > 15,
+      `Attribute "${attrKey}" must carry its description for hover tooltips`
+    );
+    assert.equal(getAttributeDescription(attrKey), def.description);
+    if (def.kind === 'enum') {
+      assert.ok(
+        Array.isArray(def.values) && def.values.length > 0,
+        `Enum attribute "${attrKey}" must define non-empty fixed dropdown values`
+      );
+    } else {
+      assert.ok(typeof def.format === 'string' && def.format.length > 5, `Numeric attribute "${attrKey}" has format hint`);
+    }
   }
 
-  // Spot-check Section 4.2 option removals & retentions
+  // Validate numeric and ratio attribute rules
+  assert.equal(isValidAttributeValue('value', 55), true);
+  assert.equal(isValidAttributeValue('value', '1.5'), true);
+  assert.equal(isValidAttributeValue('value', '13:0:45'), true);
+  assert.equal(isValidAttributeValue('value', '2:2:250'), true);
+  assert.equal(isValidAttributeValue('value', 'abc'), false);
+  assert.equal(parseAttributeValue('value', '55'), 55);
+  assert.equal(parseAttributeValue('value', '13:0:45'), '13:0:45');
+  assert.equal(isValidAttributeValue('min', '10'), true);
+  assert.equal(isValidAttributeValue('min', '13:0:45'), false);
+  assert.equal(isValidAttributeValue('max', '25.5'), true);
+
+  // Spot-check enum values synced with Attributes table.docx
+  assert.equal(isValidAttributeValue('polarity', 'ineffective'), true);
+  assert.equal(isValidAttributeValue('polarity', 'conditional'), true);
   assert.equal(isValidAttributeValue('crop_group', 'pulse'), true);
   assert.equal(isValidAttributeValue('crop_group', 'cereal'), false);
+  assert.equal(isValidAttributeValue('crop_subtype', 'kabuli'), true);
+  assert.equal(isValidAttributeValue('crop_subtype', 'non_bt'), true);
   assert.equal(isValidAttributeValue('severity', 'severe'), true);
-  assert.equal(isValidAttributeValue('severity', 'above_etl'), false);
-  assert.equal(isValidAttributeValue('severity', 'heavy'), false);
-  assert.equal(isValidAttributeValue('formulation_type', 'GR'), true);
-  assert.equal(isValidAttributeValue('formulation_type', 'granules'), false);
-  assert.equal(isValidAttributeValue('resistance_trait', 'drought_tolerant'), true);
-  assert.equal(isValidAttributeValue('resistance_trait', '__custom__'), false);
+  assert.equal(isValidAttributeValue('severity', 'yellow'), false);
+  assert.equal(isValidAttributeValue('severity', 'red'), false);
+  assert.equal(isValidAttributeValue('formulation_type', 'WDG'), true);
+  assert.equal(isValidAttributeValue('formulation_type', 'granules'), true);
+  assert.equal(isValidAttributeValue('carrier_medium', 'dry_sand'), true);
+  assert.equal(isValidAttributeValue('carrier_medium', 'water'), false);
+  assert.equal(isValidAttributeValue('time_role', 'repeat_interval'), true);
+  assert.equal(isValidAttributeValue('mix_or_rotation_rule', 'no_tank_mix'), true);
+  assert.equal(isValidAttributeValue('moisture_state', 'excess'), true);
   assert.equal(isValidAttributeValue('moisture_state', 'waterlogged'), false);
-  assert.equal(isValidAttributeValue('purity_status', 'weed_free'), false);
+  assert.equal(isValidAttributeValue('resistance_trait', '__custom__'), false);
 });
 
 test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations work with new entity types', () => {
@@ -330,15 +392,55 @@ test('UI renders all 30 entities strictly A-Z with subcategory dropdowns only on
   assert.ok(attrGrid, 'Attributes grid renders inside Attributes panel');
   assert.ok(attrGrid.className.includes('grid-cols-2'), 'Each attribute field takes 50% width in a 2-column grid');
 
-  // Every rendered attribute control must be a fixed <select> with no free-text <input> or custom option
+  // Every Crop attribute is a fixed enum <select> with no custom free-text option
   const attrInputs = [...attrPanel.querySelectorAll('[data-attr-input]')];
   assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All Crop attributes render');
   attrInputs.forEach((el) => {
-    assert.equal(el.tagName, 'SELECT', `Attribute ${el.getAttribute('data-attr-input')} must be a <select>`);
+    assert.equal(el.tagName, 'SELECT', `Crop attribute ${el.getAttribute('data-attr-input')} must be a <select>`);
     const optionValues = [...el.querySelectorAll('option')].map((o) => o.value);
     assert.ok(!optionValues.includes('__custom__'), 'No custom free-text option allowed');
   });
-  assert.equal(attrPanel.querySelectorAll('input').length, 0, 'No free-text or number <input> elements in Attributes panel');
+
+  // Hovering an attribute name displays its respective description tooltip from Attributes table.docx
+  const polarityLabel = attrPanel.querySelector('[data-attr-label="polarity"]');
+  assert.ok(polarityLabel, 'Polarity attribute label renders with data-attr-label');
+  assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hidden before hover');
+
+  await globalThis.__act(async () => {
+    polarityLabel.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }));
+  });
+  const tooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
+  assert.ok(tooltip, 'Attribute hover tooltip renders when hovering attribute name');
+  assert.equal(tooltip.getAttribute('data-tooltip-attr'), 'polarity');
+  assert.equal(
+    tooltip.querySelector('[data-testid="attribute-tooltip-description"]').textContent,
+    getAttributeDescription('polarity'),
+    'Hover tooltip shows exact description from Attributes table.docx'
+  );
+
+  // Moving mouse away hides the tooltip
+  await globalThis.__act(async () => {
+    polarityLabel.dispatchEvent(new dom.window.MouseEvent('mouseout', { bubbles: true }));
+  });
+  assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hides on mouse leave');
+
+  // Keyboard focus on another attribute label also displays its description tooltip
+  const subtypeLabel = attrPanel.querySelector('[data-attr-label="crop_subtype"]');
+  assert.ok(subtypeLabel, 'crop_subtype attribute label renders for Crop');
+  await globalThis.__act(async () => {
+    subtypeLabel.dispatchEvent(new dom.window.FocusEvent('focusin', { bubbles: true }));
+  });
+  const focusTooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
+  assert.ok(focusTooltip, 'Attribute tooltip displays on keyboard focus');
+  assert.equal(focusTooltip.getAttribute('data-tooltip-attr'), 'crop_subtype');
+  assert.equal(
+    focusTooltip.querySelector('[data-testid="attribute-tooltip-description"]').textContent,
+    getAttributeDescription('crop_subtype')
+  );
+  await globalThis.__act(async () => {
+    subtypeLabel.dispatchEvent(new dom.window.FocusEvent('focusout', { bubbles: true }));
+  });
+  assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hides on blur');
 
   const polaritySelect = attrPanel.querySelector('[data-attr-input="polarity"]');
   assert.ok(polaritySelect, 'Polarity dropdown renders for Crop');
@@ -697,4 +799,80 @@ test('advisory metadata row renders inside PassageSheet and exports metadata_ent
   assert.equal(valRecord.entities.length, 1);
   assert.equal(valRecord.metadata_entities.length, 2);
   assert.equal(valRecord.metadata_entities[0].text, 'WHEAT');
+});
+
+test('numeric/ratio attributes (value, min, max) render validated inputs and display description + format on hover', async (t) => {
+  const dom = setupDom();
+  require(getHarnessBundle());
+  const mounted = await globalThis.__mount('tagged');
+  t.after(() => mounted.unmount?.());
+
+  const palette = [...mounted.host.querySelectorAll('aside')].find((a) =>
+    a.textContent.includes('Entity labels')
+  );
+  assert.ok(palette);
+
+  // Focus "wheat" and relabel to Quantity so numeric attributes (value, min, max) render
+  const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
+    (el) => el.textContent.trim().toLowerCase() === 'wheat'
+  );
+  await globalThis.__act(async () => {
+    taggedSpan.click();
+  });
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-entity-card="Quantity"]').click();
+  });
+
+  const attrPanel = palette.querySelector('[data-testid="entity-attributes-panel"]');
+  assert.ok(attrPanel, 'Attributes panel opens for Quantity');
+
+  const valueInput = attrPanel.querySelector('[data-attr-input="value"]');
+  const minInput = attrPanel.querySelector('[data-attr-input="min"]');
+  const maxInput = attrPanel.querySelector('[data-attr-input="max"]');
+  const unitSelect = attrPanel.querySelector('[data-attr-input="unit"]');
+  assert.equal(valueInput.tagName, 'INPUT', 'value renders as numeric/ratio <input>');
+  assert.equal(minInput.tagName, 'INPUT', 'min renders as numeric <input>');
+  assert.equal(maxInput.tagName, 'INPUT', 'max renders as numeric <input>');
+  assert.equal(unitSelect.tagName, 'SELECT', 'unit remains fixed <select>');
+
+  // Hovering "Value" label shows its description and format guidance
+  const valueLabel = attrPanel.querySelector('[data-attr-label="value"]');
+  await globalThis.__act(async () => {
+    valueLabel.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }));
+  });
+  const tooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
+  assert.ok(tooltip, 'Tooltip renders for numeric attribute label');
+  assert.equal(
+    tooltip.querySelector('[data-testid="attribute-tooltip-description"]').textContent,
+    getAttributeDescription('value')
+  );
+  assert.ok(tooltip.textContent.includes('13:0:45'), 'Tooltip displays format hint for value');
+
+  // Typing numeric and ratio values commits cleanly
+  const inputSetter = Object.getOwnPropertyDescriptor(
+    dom.window.HTMLInputElement.prototype,
+    'value'
+  ).set;
+
+  await globalThis.__act(async () => {
+    inputSetter.call(valueInput, '55');
+    valueInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(attrPanel.querySelector('[data-attr-input="value"]').value, '55');
+
+  await globalThis.__act(async () => {
+    inputSetter.call(valueInput, '13:0:45');
+    valueInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(attrPanel.querySelector('[data-attr-input="value"]').value, '13:0:45');
+
+  // Invalid text shows inline validation alert on blur
+  await globalThis.__act(async () => {
+    inputSetter.call(minInput, 'not-a-number');
+    minInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  await globalThis.__act(async () => {
+    minInput.dispatchEvent(new dom.window.FocusEvent('focusout', { bubbles: true }));
+  });
+  assert.ok(attrPanel.querySelector('[role="alert"]'), 'Invalid numeric input displays accessible validation hint');
 });

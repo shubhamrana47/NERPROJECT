@@ -16,6 +16,7 @@ import {
   getAllowedAttributes,
   getAttributeDefinition,
   isValidAttributeValue,
+  parseAttributeValue,
   formatAttributeLabel,
   formatAttributeOption,
   cleanAttributes,
@@ -188,30 +189,105 @@ function EntityCard({
 
 /**
  * Single optional attribute control rendered inside the Attributes tab.
- * Every attribute renders as a strict fixed-option dropdown so users only
- * select from predefined values, maintaining certainty across annotations.
+ * - Enum attributes render as strict fixed-option dropdowns.
+ * - Numeric attributes (value, min, max) render as validated numeric/ratio inputs.
+ * Hovering or focusing the attribute name displays its full description and
+ * advisory examples from Attributes table.docx.
  */
-function AttributeField({ attrKey, def, value, onChange }) {
+function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltipVisible = false }) {
   const label = formatAttributeLabel(attrKey);
   const id = `attr-field-${attrKey}`;
+  const isNumeric = def?.kind === 'number' || def?.kind === 'numeric_or_ratio';
 
   const presetValues = Array.isArray(def?.values) ? def.values : [];
   const hasValidValue = isValidAttributeValue(attrKey, value);
   const selectedValue = hasValidValue ? String(value) : '';
 
-  const selectClass =
-    'w-full min-w-0 rounded-md border border-rule bg-sheet px-2 py-1.5 text-[12px] text-ink transition-colors focus:border-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink';
+  const [draft, setDraft] = useState(selectedValue);
+  const [invalidHint, setInvalidHint] = useState('');
+
+  useEffect(() => {
+    setDraft(selectedValue);
+    setInvalidHint('');
+  }, [selectedValue, attrKey]);
+
+  const controlClass =
+    'w-full min-w-0 rounded-md border border-rule bg-sheet px-2 py-1.5 text-[12px] text-ink placeholder:text-ink-faint transition-colors focus:border-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink';
+
+  const showTooltip = (el) => {
+    if (!onHoverLabel || !def?.description) return;
+    onHoverLabel({
+      attrKey,
+      label,
+      aspect: def.aspect || '',
+      kindLabel: def.kindLabel || '',
+      format: def.format || '',
+      description: def.description,
+      examples: Array.isArray(def.examples) ? def.examples : [],
+      rect: el?.getBoundingClientRect ? el.getBoundingClientRect() : null,
+    });
+  };
+
+  const hideTooltip = () => {
+    onHoverLabel?.(null);
+  };
+
+  const handleNumericChange = (e) => {
+    const next = e.target.value;
+    setDraft(next);
+    const trimmed = next.trim();
+    if (!trimmed) {
+      setInvalidHint('');
+      onChange(attrKey, undefined);
+      return;
+    }
+    if (isValidAttributeValue(attrKey, trimmed)) {
+      setInvalidHint('');
+      onChange(attrKey, parseAttributeValue(attrKey, trimmed));
+    }
+  };
+
+  const handleNumericBlur = () => {
+    const trimmed = draft.trim();
+    if (!trimmed) {
+      setInvalidHint('');
+      return;
+    }
+    if (!isValidAttributeValue(attrKey, trimmed)) {
+      setInvalidHint(
+        def?.kind === 'numeric_or_ratio'
+          ? 'Enter a number (e.g. 55) or ratio (e.g. 13:0:45).'
+          : 'Enter a number (e.g. 10 or 1.5).'
+      );
+    } else {
+      setInvalidHint('');
+    }
+  };
 
   return (
     <div className="min-w-0 space-y-1">
       <div className="flex items-center justify-between gap-1.5">
-        <label htmlFor={id} title={label} className="truncate text-[12px] font-medium text-ink">
+        <label
+          htmlFor={id}
+          data-attr-label={attrKey}
+          tabIndex={0}
+          aria-describedby={isTooltipVisible ? 'attribute-description-tooltip' : undefined}
+          onMouseEnter={(e) => showTooltip(e.currentTarget)}
+          onMouseLeave={hideTooltip}
+          onFocus={(e) => showTooltip(e.currentTarget)}
+          onBlur={hideTooltip}
+          className="inline-block max-w-full cursor-help truncate border-b border-dotted border-ink-faint/80 pb-px text-[12px] font-medium text-ink transition-colors hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+        >
           {label}
         </label>
-        {hasValidValue && (
+        {(hasValidValue || (isNumeric && draft !== '')) && (
           <button
             type="button"
-            onClick={() => onChange(attrKey, undefined)}
+            onClick={() => {
+              setDraft('');
+              setInvalidHint('');
+              onChange(attrKey, undefined);
+            }}
             className="shrink-0 text-[11px] text-ink-faint transition hover:text-hand"
           >
             Clear
@@ -219,27 +295,53 @@ function AttributeField({ attrKey, def, value, onChange }) {
         )}
       </div>
 
-      <select
-        id={id}
-        data-attr-input={attrKey}
-        value={selectedValue}
-        onChange={(e) => {
-          const next = e.target.value;
-          if (!next) {
-            onChange(attrKey, undefined);
-          } else if (isValidAttributeValue(attrKey, next)) {
-            onChange(attrKey, next);
-          }
-        }}
-        className={selectClass}
-      >
-        <option value="">None (optional)</option>
-        {presetValues.map((opt) => (
-          <option key={opt} value={opt}>
-            {formatAttributeOption(opt)}
-          </option>
-        ))}
-      </select>
+      {isNumeric ? (
+        <>
+          <input
+            id={id}
+            type="text"
+            inputMode={def.kind === 'number' ? 'decimal' : 'text'}
+            data-attr-input={attrKey}
+            data-attr-kind={def.kind}
+            value={draft}
+            placeholder={def.placeholder || 'Optional'}
+            aria-invalid={invalidHint ? 'true' : undefined}
+            onChange={handleNumericChange}
+            onBlur={handleNumericBlur}
+            className={`${controlClass} font-mono tabular-nums ${
+              invalidHint ? 'border-hand focus:border-hand' : ''
+            }`}
+          />
+          {invalidHint && (
+            <p role="alert" className="text-[10.5px] leading-snug text-hand">
+              {invalidHint}
+            </p>
+          )}
+        </>
+      ) : (
+        <select
+          id={id}
+          data-attr-input={attrKey}
+          data-attr-kind="enum"
+          value={selectedValue}
+          onChange={(e) => {
+            const next = e.target.value;
+            if (!next) {
+              onChange(attrKey, undefined);
+            } else if (isValidAttributeValue(attrKey, next)) {
+              onChange(attrKey, next);
+            }
+          }}
+          className={controlClass}
+        >
+          <option value="">None (optional)</option>
+          {presetValues.map((opt) => (
+            <option key={opt} value={opt}>
+              {formatAttributeOption(opt)}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
@@ -262,6 +364,7 @@ export default function EntityPaletteSidebar({
   const [notice, setNotice] = useState('');
   const [hoveredEntity, setHoveredEntity] = useState(null);
   const [hoveredSubtype, setHoveredSubtype] = useState(null);
+  const [hoveredAttribute, setHoveredAttribute] = useState(null);
   const [openDropdown, setOpenDropdown] = useState(null);
   const [activeTab, setActiveTab] = useState('labels');
   const [typePickerOpen, setTypePickerOpen] = useState(false);
@@ -316,8 +419,15 @@ export default function EntityPaletteSidebar({
   useEffect(() => {
     if (activeTab !== 'attributes') {
       setTypePickerOpen(false);
+      setHoveredAttribute(null);
     }
   }, [activeTab]);
+
+  useEffect(() => {
+    if (typePickerOpen) {
+      setHoveredAttribute(null);
+    }
+  }, [typePickerOpen]);
 
   // Close subcategory dropdown on outside click or resize
   useEffect(() => {
@@ -425,8 +535,8 @@ export default function EntityPaletteSidebar({
         return;
       }
       const { droppedCount } =
-        type !== targetEntity.label
-          ? filterAttributesForEntity(type, targetEntity.attributes)
+        type !== targetEntity.label || subtype !== targetEntity.subtype
+          ? filterAttributesForEntity(type, targetEntity.attributes, subtype)
           : { droppedCount: 0 };
       applyLabel(type, subtype);
       setSearch('');
@@ -453,8 +563,8 @@ export default function EntityPaletteSidebar({
   };
 
   const allowedAttrs = useMemo(
-    () => (hasTargetEntity ? getAllowedAttributes(targetEntity.label) : []),
-    [hasTargetEntity, targetEntity?.label]
+    () => (hasTargetEntity ? getAllowedAttributes(targetEntity.label, targetEntity.subtype) : []),
+    [hasTargetEntity, targetEntity?.label, targetEntity?.subtype]
   );
 
   const currentAttrs = useMemo(() => {
@@ -672,6 +782,71 @@ export default function EntityPaletteSidebar({
         </div>
       )}
 
+      {/* Attribute Description Hover Tooltip */}
+      {hoveredAttribute && activeTab === 'attributes' && !typePickerOpen && (
+        <div
+          id="attribute-description-tooltip"
+          role="tooltip"
+          data-testid="attribute-tooltip"
+          data-tooltip-attr={hoveredAttribute.attrKey}
+          className="pointer-events-none fixed z-[60] w-[308px] max-w-[calc(100vw-24px)] rounded-md border border-[#33413a] bg-[#1c2621] px-3 py-2.5 text-[#f3f5f1] shadow-xl transition-opacity duration-150"
+          style={(() => {
+            const tooltipWidth = 308;
+            const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
+            const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
+            const r = hoveredAttribute.rect;
+            if (!r) return { left: 16, top: 80 };
+            const openLeft = r.left - tooltipWidth - 12 >= 12;
+            if (openLeft) {
+              const top = Math.max(12, Math.min(vh - 200, r.top - 6));
+              return { left: r.left - tooltipWidth - 12, top };
+            }
+            const left = Math.max(12, Math.min(vw - tooltipWidth - 12, r.left));
+            const showAbove = r.top > 180;
+            return showAbove
+              ? { left, top: r.top - 8, transform: 'translateY(-100%)' }
+              : { left, top: Math.min(vh - 160, r.bottom + 8) };
+          })()}
+        >
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[12.5px] font-semibold text-white">
+              {hoveredAttribute.label}
+            </span>
+            {hoveredAttribute.kindLabel && (
+              <span className="shrink-0 font-mono text-[10px] text-[#a6b2ab]">
+                {hoveredAttribute.kindLabel}
+              </span>
+            )}
+          </div>
+          {hoveredAttribute.aspect && (
+            <p className="mt-0.5 text-[10.5px] text-[#a6b2ab]">{hoveredAttribute.aspect}</p>
+          )}
+          <p
+            data-testid="attribute-tooltip-description"
+            className="mt-1.5 text-[12px] leading-snug text-[#eef2ee]"
+          >
+            {hoveredAttribute.description}
+          </p>
+          {hoveredAttribute.format && (
+            <p className="mt-1.5 rounded bg-white/8 px-2 py-1 font-mono text-[10.5px] leading-snug text-[#c8d4cd]">
+              {hoveredAttribute.format}
+            </p>
+          )}
+          {hoveredAttribute.examples.length > 0 && (
+            <div className="mt-2 border-t border-white/15 pt-1.5">
+              <p className="text-[10.5px] text-[#a6b2ab]">Examples in advisories</p>
+              <ul className="mt-1 space-y-1">
+                {hoveredAttribute.examples.slice(0, 2).map((ex, idx) => (
+                  <li key={idx} className="text-[11px] leading-snug text-[#d8e0db]">
+                    {ex}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Header: Title, Contextual Tabs, Instructions & Search */}
       <div className="shrink-0 border-b border-rule px-4 pb-3 pt-3.5">
         <div className="flex items-baseline justify-between gap-2">
@@ -795,7 +970,7 @@ export default function EntityPaletteSidebar({
           </>
         ) : (
           <p className="mt-1.5 text-[12px] leading-relaxed text-ink-soft">
-            Select optional attributes for this tagged span, or skip and continue tagging.
+            Select optional attributes for this tagged span, or skip and continue tagging. Hover an attribute name for its description.
           </p>
         )}
 
@@ -813,6 +988,7 @@ export default function EntityPaletteSidebar({
       {activeTab === 'attributes' && hasTargetEntity ? (
         <div
           data-testid="entity-attributes-panel"
+          onScroll={() => setHoveredAttribute(null)}
           className="scroll-slim flex-1 overflow-y-auto px-4 py-3"
         >
           {/* Context card for the tagged text */}
@@ -886,6 +1062,8 @@ export default function EntityPaletteSidebar({
                     def={def}
                     value={currentAttrs[attrKey]}
                     onChange={handleAttributeChange}
+                    onHoverLabel={setHoveredAttribute}
+                    isTooltipVisible={hoveredAttribute?.attrKey === attrKey}
                   />
                 );
               })}

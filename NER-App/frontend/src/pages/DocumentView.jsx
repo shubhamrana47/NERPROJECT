@@ -589,7 +589,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
         const nextAttributes =
           hasLabelChange && !('attributes' in changes)
-            ? filterAttributesForEntity(changes.label, e.attributes).attributes
+            ? filterAttributesForEntity(changes.label, e.attributes, nextSubtype).attributes
             : 'attributes' in changes
               ? changes.attributes
               : e.attributes;
@@ -618,7 +618,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
       const nextAttributes =
         hasLabelChange && !('attributes' in changes)
-          ? filterAttributesForEntity(changes.label, prev.attributes).attributes
+          ? filterAttributesForEntity(changes.label, prev.attributes, nextSubtype).attributes
           : 'attributes' in changes
             ? changes.attributes
             : prev.attributes;
@@ -635,7 +635,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
         const nextAttributes =
           hasLabelChange && !('attributes' in changes)
-            ? filterAttributesForEntity(changes.label, prev.attributes).attributes
+            ? filterAttributesForEntity(changes.label, prev.attributes, nextSubtype).attributes
             : 'attributes' in changes
               ? changes.attributes
               : prev.attributes;
@@ -684,7 +684,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
               label: targetLabel,
               subtype: nextSubtype || undefined,
               attributes: labelChanged
-                ? filterAttributesForEntity(targetLabel, e.attributes).attributes
+                ? filterAttributesForEntity(targetLabel, e.attributes, nextSubtype).attributes
                 : e.attributes,
               isManual: true,
             };
@@ -732,7 +732,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           label: targetLabel,
           subtype: nextSubtype || undefined,
           attributes: labelChanged
-            ? filterAttributesForEntity(targetLabel, e.attributes).attributes
+            ? filterAttributesForEntity(targetLabel, e.attributes, nextSubtype).attributes
             : e.attributes,
           originalLabel: prevFirstPlace,
           originalRunnerUp: initialRunnerUp,
@@ -756,7 +756,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           label: targetLabel,
           subtype: nextSubtype || undefined,
           attributes: labelChanged
-            ? filterAttributesForEntity(targetLabel, prev.attributes).attributes
+            ? filterAttributesForEntity(targetLabel, prev.attributes, nextSubtype).attributes
             : prev.attributes,
           originalLabel: prev.originalLabel || prev.label,
           validationStatus: prev.validationStatus === 'added' ? 'added' : 'relabelled',
