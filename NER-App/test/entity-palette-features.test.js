@@ -441,13 +441,9 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
   assert.ok(tooltip, 'Attribute hover tooltip renders when hovering attribute name');
   assert.equal(tooltip.getAttribute('data-tooltip-attr'), 'polarity');
   assert.equal(
-    tooltip.querySelector('[data-testid="attribute-tooltip-description"]').textContent,
+    tooltip.textContent,
     getAttributeDescription('polarity'),
-    'Hover tooltip shows exact description from Attributes table.docx'
-  );
-  assert.ok(
-    !tooltip.textContent.includes('Examples in advisories'),
-    'Hover tooltip does not render advisory examples'
+    'Hover tooltip renders description only'
   );
 
   // Moving mouse away hides the tooltip
@@ -867,7 +863,7 @@ test('numeric/ratio attributes (value, min, max) render validated inputs and dis
   assert.equal(maxInput.tagName, 'INPUT', 'max renders as numeric <input>');
   assert.equal(unitSelect.tagName, 'SELECT', 'unit remains fixed <select>');
 
-  // Hovering "Value" label shows its description and format guidance
+  // Hovering "Value" label shows its description only
   const valueLabel = attrPanel.querySelector('[data-attr-label="value"]');
   await globalThis.__act(async () => {
     valueLabel.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }));
@@ -875,10 +871,10 @@ test('numeric/ratio attributes (value, min, max) render validated inputs and dis
   const tooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
   assert.ok(tooltip, 'Tooltip renders for numeric attribute label');
   assert.equal(
-    tooltip.querySelector('[data-testid="attribute-tooltip-description"]').textContent,
-    getAttributeDescription('value')
+    tooltip.textContent,
+    getAttributeDescription('value'),
+    'Tooltip renders description only for numeric attribute'
   );
-  assert.ok(tooltip.textContent.includes('13:0:45'), 'Tooltip displays format hint for value');
 
   // Typing numeric and ratio values commits cleanly
   const inputSetter = Object.getOwnPropertyDescriptor(

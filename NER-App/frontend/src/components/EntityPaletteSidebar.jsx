@@ -218,10 +218,6 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
     if (!onHoverLabel || !def?.description) return;
     onHoverLabel({
       attrKey,
-      label,
-      aspect: def.aspect || '',
-      kindLabel: def.kindLabel || '',
-      format: def.format || '',
       description: def.description,
       rect: el?.getBoundingClientRect ? el.getBoundingClientRect() : null,
     });
@@ -788,49 +784,31 @@ export default function EntityPaletteSidebar({
           role="tooltip"
           data-testid="attribute-tooltip"
           data-tooltip-attr={hoveredAttribute.attrKey}
-          className="pointer-events-none fixed z-[60] w-[308px] max-w-[calc(100vw-24px)] rounded-md border border-[#33413a] bg-[#1c2621] px-3 py-2.5 text-[#f3f5f1] shadow-xl transition-opacity duration-150"
+          className="pointer-events-none fixed z-[60] max-w-[290px] rounded-md border border-[#33413a] bg-[#1c2621] px-3 py-2 text-[#f3f5f1] shadow-xl transition-opacity duration-150"
           style={(() => {
-            const tooltipWidth = 308;
+            const tooltipWidth = 290;
             const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
             const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
             const r = hoveredAttribute.rect;
             if (!r) return { left: 16, top: 80 };
             const openLeft = r.left - tooltipWidth - 12 >= 12;
             if (openLeft) {
-              const top = Math.max(12, Math.min(vh - 200, r.top - 6));
+              const top = Math.max(12, Math.min(vh - 140, r.top - 4));
               return { left: r.left - tooltipWidth - 12, top };
             }
             const left = Math.max(12, Math.min(vw - tooltipWidth - 12, r.left));
-            const showAbove = r.top > 180;
+            const showAbove = r.top > 140;
             return showAbove
               ? { left, top: r.top - 8, transform: 'translateY(-100%)' }
-              : { left, top: Math.min(vh - 160, r.bottom + 8) };
+              : { left, top: Math.min(vh - 120, r.bottom + 8) };
           })()}
         >
-          <div className="flex items-baseline justify-between gap-2">
-            <span className="text-[12.5px] font-semibold text-white">
-              {hoveredAttribute.label}
-            </span>
-            {hoveredAttribute.kindLabel && (
-              <span className="shrink-0 font-mono text-[10px] text-[#a6b2ab]">
-                {hoveredAttribute.kindLabel}
-              </span>
-            )}
-          </div>
-          {hoveredAttribute.aspect && (
-            <p className="mt-0.5 text-[10.5px] text-[#a6b2ab]">{hoveredAttribute.aspect}</p>
-          )}
           <p
             data-testid="attribute-tooltip-description"
-            className="mt-1.5 text-[12px] leading-snug text-[#eef2ee]"
+            className="text-[12px] leading-snug text-[#eef2ee]"
           >
             {hoveredAttribute.description}
           </p>
-          {hoveredAttribute.format && (
-            <p className="mt-1.5 rounded bg-white/8 px-2 py-1 font-mono text-[10.5px] leading-snug text-[#c8d4cd]">
-              {hoveredAttribute.format}
-            </p>
-          )}
         </div>
       )}
 
