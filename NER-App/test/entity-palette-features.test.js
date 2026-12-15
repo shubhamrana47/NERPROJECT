@@ -98,7 +98,7 @@ function setupDom() {
 
 test('all 29 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictly alphabetically with verbatim descriptions', () => {
   assert.equal(ENTITY_TYPES.length, 29, 'Exactly 29 active parent entities from FINAL_ENTITY_TABLE (1).docx');
-  for (const discarded of ['Weather', 'Natural_Disaster', 'Rainfall', 'Meteorological phenomena (METPH)']) {
+  for (const discarded of ['Natural Environment', 'Weather', 'Natural_Disaster', 'Rainfall', 'Meteorological phenomena (METPH)']) {
     assert.ok(
       !ENTITY_TYPES.includes(discarded),
       `Discarded entity "${discarded}" must not be present in ENTITY_TYPES`
@@ -106,6 +106,7 @@ test('all 29 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
   }
   assert.ok(ENTITY_TYPES.includes('Meteorological Phenomenon'), 'Meteorological Phenomenon is present');
   assert.ok(ENTITY_TYPES.includes('Temperature (TEMP)'), 'Temperature (TEMP) is present');
+  assert.ok(ENTITY_TYPES.includes('Soil'), 'Flat Soil (AgriNER) entity is present');
   assert.deepEqual(
     [...ENTITY_TYPES].sort(),
     Object.keys(ENTITY_ALLOWED_ATTRIBUTES).sort(),
@@ -136,25 +137,30 @@ test('all 29 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
   );
   assert.ok(ENTITY_DESCRIPTIONS['Location (LOC)'].includes('Named geographic regions and places.'));
   assert.equal(
+    ENTITY_DESCRIPTIONS.Soil,
+    'Soil types, soil properties, soil fertility, soil health, and soil moisture conditions relevant to crop cultivation.'
+  );
+  assert.equal(
     ENTITY_DESCRIPTIONS['Time (TIME)'],
     'Calendar months, dates, dekads, seasons, durations, and relative time expressions.'
   );
   assert.equal(ENTITY_DESCRIPTIONS.Weed, 'Names of weeds');
 });
 
-test('only the 8 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subcategories', () => {
+test('only the 7 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subcategories', () => {
   const expectedParents = [
     'Crop',
     'Disease',
     'Fertilizer',
     'InsectPest',
     'Meteorological Phenomenon',
-    'Natural Environment',
     'Pesticide',
     'Symptom',
   ];
   assert.deepEqual(Object.keys(ENTITY_SUBTYPES).sort(), expectedParents.sort());
-  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 21, '21 flat entities');
+  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 22, '22 flat entities (including Soil)');
+  assert.ok(INDEPENDENT_ENTITIES.Soil, 'Soil is a flat independent entity');
+  assert.equal(ENTITY_SUBTYPES['Natural Environment'], undefined, 'Discarded Natural Environment must not have subtypes');
   assert.equal(SUBSUMED_ENTITY_TYPES.size, 0, 'No hidden subsumed entities');
 
   assert.equal(getEntitySubtypes('Crop').length, 3);
@@ -165,11 +171,6 @@ test('only the 8 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subc
   assert.deepEqual(
     getEntitySubtypes('Meteorological Phenomenon').map((s) => s.name),
     ['Meteorological Disasters', 'Weather Conditions']
-  );
-  assert.equal(getEntitySubtypes('Natural Environment').length, 11);
-  assert.ok(
-    !getEntitySubtypes('Natural Environment').some((s) => s.name === 'Sunshine'),
-    'Discarded red subtype Sunshine must not be present under Natural Environment'
   );
   assert.equal(getEntitySubtypes('Pesticide').length, 7);
   assert.equal(getEntitySubtypes('Symptom').length, 1);
@@ -183,23 +184,36 @@ test('only the 8 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subc
     });
   }
 
+  assert.deepEqual(getEntitySubtypes('Soil'), []);
   assert.deepEqual(getEntitySubtypes('Quantity'), []);
   assert.deepEqual(getEntitySubtypes('Location (LOC)'), []);
 });
 
-test('attribute schema is synced with Attributes table.docx (31 strictly deduplicated attributes with descriptions)', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 31, '31 attribute definitions synced with deduplicated schema');
+test('attribute schema is synced with Attributes table.docx (36 non-overlapping attributes with descriptions)', () => {
+  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 36, '36 attribute definitions synced with updated schema');
   assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 29, '29 active entities configured in ENTITY_ALLOWED_ATTRIBUTES');
 
   // Discarded red entities from FINAL_ENTITY_TABLE (1).docx must not exist in ENTITY_ALLOWED_ATTRIBUTES
-  for (const discarded of ['Weather', 'Natural_Disaster', 'Rainfall', 'Sunshine']) {
+  for (const discarded of ['Natural Environment', 'Weather', 'Natural_Disaster', 'Rainfall', 'Sunshine']) {
     assert.equal(ENTITY_ALLOWED_ATTRIBUTES[discarded], undefined, `Discarded entity "${discarded}" must not be listed`);
   }
 
-  // Active replacement entities must be configured
+  // Subtype-scoped attributes on Meteorological Phenomenon and Disease
   assert.ok(getAllowedAttributes('Meteorological Phenomenon').includes('severity'));
+  assert.ok(getAllowedAttributes('Meteorological Phenomenon').includes('weather_state'));
   assert.ok(!getAllowedAttributes('Meteorological Phenomenon', 'Weather Conditions').includes('severity'));
+  assert.ok(getAllowedAttributes('Meteorological Phenomenon', 'Weather Conditions').includes('weather_state'));
   assert.ok(getAllowedAttributes('Meteorological Phenomenon', 'Meteorological Disasters').includes('severity'));
+  assert.ok(!getAllowedAttributes('Meteorological Phenomenon', 'Meteorological Disasters').includes('weather_state'));
+  assert.ok(getAllowedAttributes('Disease').includes('nutrient_element'));
+  assert.ok(getAllowedAttributes('Disease', 'OtherDisease').includes('nutrient_element'));
+  assert.ok(!getAllowedAttributes('Disease', 'FungalDisease').includes('nutrient_element'));
+  assert.ok(!getAllowedAttributes('Fertilizer').includes('nutrient_element'), 'Fertilizer already has N/P/K/Compound/Micronutrient subtypes');
+
+  // Active Soil entity carries soil_property, nutrient_element, and moisture_state
+  assert.ok(getAllowedAttributes('Soil').includes('soil_property'));
+  assert.ok(getAllowedAttributes('Soil').includes('nutrient_element'));
+  assert.ok(getAllowedAttributes('Soil').includes('moisture_state'));
   assert.deepEqual(getAllowedAttributes('Temperature (TEMP)'), [
     'direction',
     'value',
@@ -220,11 +234,22 @@ test('attribute schema is synced with Attributes table.docx (31 strictly dedupli
     'purity_status',
   ]);
   assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['polarity', 'time_role']);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['polarity', 'weather_state']);
   assert.ok(!getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
   assert.ok(getAllowedAttributes('Pesticide').includes('application_timing'));
+  assert.ok(getAllowedAttributes('Pesticide').includes('pesticide_origin'));
+  assert.ok(getAllowedAttributes('Pesticide').includes('application_sequence'));
+  assert.ok(getAllowedAttributes('Fertilizer').includes('formulation_type'));
+  assert.ok(getAllowedAttributes('Fertilizer').includes('application_sequence'));
+  assert.ok(getAllowedAttributes('Fertilizer').includes('carrier_medium'));
   assert.ok(!getAllowedAttributes('Fertilizer').includes('application_timing'));
   assert.ok(!getAllowedAttributes('Agricultural technologies (AGTE)').includes('application_timing'));
   assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('direction'));
+  assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('certainty'));
+  assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('application_sequence'));
+  assert.ok(getAllowedAttributes('Other organisms (OTHER)').includes('carrier_medium'));
+  assert.ok(getAllowedAttributes('Products (PRO)').includes('moisture_state'));
+  assert.ok(getAllowedAttributes('Field_Area').includes('moisture_state'));
   assert.ok(!getAllowedAttributes('Weed').includes('purity_status'));
   assert.equal(cleanAttributes({ polarity: 'positive', value: 55, empty: '', nil: null }).polarity, 'positive');
   assert.equal(cleanAttributes({ polarity: 'positive', value: 55 }).value, 55);
@@ -241,7 +266,6 @@ test('attribute schema is synced with Attributes table.docx (31 strictly dedupli
     'cropping_system',
     'equipment_role',
     'quality_metric',
-    'soil_property',
     'application_method',
     'temporal_scope',
     'spatial_scope',
@@ -288,7 +312,7 @@ test('attribute schema is synced with Attributes table.docx (31 strictly dedupli
   assert.equal(isValidAttributeValue('min', '13:0:45'), false);
   assert.equal(isValidAttributeValue('max', '25.5'), true);
 
-  // Spot-check deduplicated enum options (verifying overlapping options were removed)
+  // Spot-check updated & deduplicated enum options
   assert.equal(isValidAttributeValue('polarity', 'ineffective'), true);
   assert.equal(isValidAttributeValue('polarity', 'conditional'), true);
   assert.equal(isValidAttributeValue('crop_group', 'pulse'), true);
@@ -307,16 +331,18 @@ test('attribute schema is synced with Attributes table.docx (31 strictly dedupli
   assert.equal(isValidAttributeValue('application_timing', 'post_emergence'), true);
   assert.equal(isValidAttributeValue('application_timing', 'at_sowing'), false);
   assert.equal(isValidAttributeValue('application_timing', 'before_irrigation'), false);
-  assert.equal(isValidAttributeValue('per_unit', 'kg_seed'), true);
+  assert.deepEqual(ATTRIBUTE_DEFINITIONS.per_unit.values, ['kg_seed', 'kg_soil', 'litre_water']);
+  assert.equal(isValidAttributeValue('per_unit', 'ha'), false);
   assert.equal(isValidAttributeValue('per_unit', 'acre'), false);
   assert.equal(isValidAttributeValue('per_unit', 'tree'), false);
   assert.equal(isValidAttributeValue('per_unit', 'week'), false);
+  assert.equal(isValidAttributeValue('per_unit', 'leaf'), false);
   assert.equal(isValidAttributeValue('unit', 'kg'), true);
   for (const tUnit of ['hours', 'days', 'weeks', 'months', 'years']) {
     assert.equal(isValidAttributeValue('unit', tUnit), false, `Time unit "${tUnit}" moved to Time (TIME)`);
   }
   assert.equal(isValidAttributeValue('measurement_type', 'dosage'), true);
-  for (const tType of ['repeat_interval', 'time_window', 'days_after_sowing']) {
+  for (const tType of ['repeat_interval', 'time_window', 'days_after_sowing', 'age']) {
     assert.equal(isValidAttributeValue('measurement_type', tType), false, `Temporal measurement_type "${tType}" moved to Time (TIME)`);
   }
   assert.equal(isValidAttributeValue('severity', 'severe'), true);
@@ -324,14 +350,32 @@ test('attribute schema is synced with Attributes table.docx (31 strictly dedupli
   assert.equal(isValidAttributeValue('severity', 'red'), false);
   assert.equal(isValidAttributeValue('formulation_type', 'WDG'), true);
   assert.equal(isValidAttributeValue('formulation_type', 'granules'), true);
+  assert.equal(isValidAttributeValue('formulation_type', 'talc_formulation'), false);
+  assert.equal(isValidAttributeValue('pesticide_origin', 'biopesticide'), true);
+  assert.equal(isValidAttributeValue('pesticide_origin', 'botanical'), true);
+  assert.equal(isValidAttributeValue('pesticide_origin', 'synthetic'), true);
+  assert.equal(isValidAttributeValue('application_sequence', 'first'), true);
+  assert.equal(isValidAttributeValue('application_sequence', 'split_dose'), true);
+  assert.equal(isValidAttributeValue('carrier_medium', 'water'), true);
   assert.equal(isValidAttributeValue('carrier_medium', 'dry_sand'), true);
-  assert.equal(isValidAttributeValue('carrier_medium', 'water'), false);
+  assert.equal(isValidAttributeValue('carrier_medium', 'talc'), true);
   assert.equal(isValidAttributeValue('time_role', 'repeat_interval'), true);
+  assert.equal(isValidAttributeValue('time_role', 'duration_or_age'), true);
   assert.equal(isValidAttributeValue('mix_or_rotation_rule', 'no_tank_mix'), true);
+  assert.equal(isValidAttributeValue('soil_property', 'light_textured'), true);
+  assert.equal(isValidAttributeValue('soil_property', 'calcareous'), true);
+  assert.equal(isValidAttributeValue('soil_property', 'nutrient_deficient'), true);
+  assert.equal(isValidAttributeValue('nutrient_element', 'potassium'), true);
+  assert.equal(isValidAttributeValue('nutrient_element', 'iron'), true);
   assert.equal(isValidAttributeValue('moisture_state', 'optimum'), true);
   assert.equal(isValidAttributeValue('moisture_state', 'deficit'), true);
+  assert.equal(isValidAttributeValue('moisture_state', 'dry'), true);
+  assert.equal(isValidAttributeValue('moisture_state', 'wet'), true);
   assert.equal(isValidAttributeValue('moisture_state', 'excess'), false);
   assert.equal(isValidAttributeValue('moisture_state', 'waterlogged'), false);
+  assert.equal(isValidAttributeValue('weather_state', 'dry'), true);
+  assert.equal(isValidAttributeValue('weather_state', 'humid'), true);
+  assert.equal(isValidAttributeValue('weather_state', 'frost'), false);
   assert.equal(isValidAttributeValue('resistance_trait', '__custom__'), false);
 });
 
@@ -362,7 +406,7 @@ test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations wor
   assert.equal(preds[0].label, 'Crop');
 });
 
-test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns only on the 8 parents and contextual Attributes tab inside Entity labels panel', async (t) => {
+test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns only on the 7 parents and contextual Attributes tab inside Entity labels panel', async (t) => {
   const dom = setupDom();
   require(getHarnessBundle());
   const mounted = await globalThis.__mount('tagged');
@@ -392,7 +436,7 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
   );
   assert.deepEqual(renderedTypes, expectedOrder, 'Rendered entity cards are strictly alphabetical A-Z');
 
-  // Verify dropdown toggles render exclusively for the 8 hierarchical parents
+  // Verify dropdown toggles render exclusively for the 7 hierarchical parents
   const toggles = [...palette.querySelectorAll('[data-subtype-toggle]')].map((b) =>
     b.getAttribute('data-subtype-toggle')
   );
@@ -404,11 +448,10 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
       'Fertilizer',
       'InsectPest',
       'Meteorological Phenomenon',
-      'Natural Environment',
       'Pesticide',
       'Symptom',
     ],
-    'Dropdown toggles exist only on the 8 hierarchical parents'
+    'Dropdown toggles exist only on the 7 hierarchical parents'
   );
 
   // Open Crop dropdown and check exact subcategories from FINAL_ENTITY_TABLE.docx

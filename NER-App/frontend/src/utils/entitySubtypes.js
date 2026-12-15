@@ -90,52 +90,6 @@ export const ENTITY_SUBTYPES = {
       "description": "Normal weather states, forecasts, sky cover, routine rainfall, humidity, and sunshine conditions."
     }
   ],
-  "Natural Environment": [
-    {
-      "name": "AirCO2Concentration",
-      "description": "Air CO2 concentration only indicates concentration values, concentration ranges, or words related to carbon dioxide description."
-    },
-    {
-      "name": "AirHumidity",
-      "description": "The labeling principle of air humidity refers to soil moisture."
-    },
-    {
-      "name": "AirTemperature",
-      "description": "Air temperature; the labeling principle refers to soil temperature."
-    },
-    {
-      "name": "SoilMoisture",
-      "description": "Soil moisture only indicates humidity values, humidity ranges, or words with humidity implications."
-    },
-    {
-      "name": "SoilNutrientElements",
-      "description": "Soil nutrient elements only indicate words such as nitrogen, phosphorus, potassium, and trace elements."
-    },
-    {
-      "name": "SoilpH",
-      "description": "Soil pH only indicates pH values, acid-base ranges, or words describing acid-base levels."
-    },
-    {
-      "name": "SoilSalinity",
-      "description": "Soil salinity only indicates soil salt content, salinity ranges, or words describing salinity levels."
-    },
-    {
-      "name": "SoilTemperature",
-      "description": "Soil temperature only indicates temperature values, temperature ranges, or words with temperature implications. When descriptive words include both temperature and humidity implications, they are uniformly labeled as \"Soil Temperature\"."
-    },
-    {
-      "name": "SoilType",
-      "description": "Soil type only indicates specific professional terms such as clay, loam, alluvial loam, sandy loam, or professional terms with short qualifiers."
-    },
-    {
-      "name": "Water",
-      "description": "Water only indicates water requirement values, water requirement ranges, and related words describing water."
-    },
-    {
-      "name": "WindSpeed",
-      "description": "Wind only indicates wind speed values, wind speed ranges, and related words describing wind speed."
-    }
-  ],
   "Pesticide": [
     {
       "name": "Acaricide",
@@ -225,6 +179,9 @@ export const INDEPENDENT_ENTITIES = {
   },
   "Quantity": {
     "description": "Any crops, fruits, etc. quantity"
+  },
+  "Soil": {
+    "description": "Soil types, soil properties, soil fertility, soil health, and soil moisture conditions relevant to crop cultivation."
   },
   "Temperature (TEMP)": {
     "description": "Quantitative temperature values, thresholds, and ranges (accumulated heat, crop growth/storage limits)."
