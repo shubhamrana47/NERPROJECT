@@ -187,8 +187,8 @@ test('only the 8 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subc
   assert.deepEqual(getEntitySubtypes('Location (LOC)'), []);
 });
 
-test('attribute schema is synced with Attributes table.docx (33 deduplicated attributes with descriptions)', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 33, '33 attribute definitions synced with Attributes table.docx');
+test('attribute schema is synced with Attributes table.docx (31 strictly deduplicated attributes with descriptions)', () => {
+  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 31, '31 attribute definitions synced with deduplicated schema');
   assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 29, '29 active entities configured in ENTITY_ALLOWED_ATTRIBUTES');
 
   // Discarded red entities from FINAL_ENTITY_TABLE (1).docx must not exist in ENTITY_ALLOWED_ATTRIBUTES
@@ -205,7 +205,6 @@ test('attribute schema is synced with Attributes table.docx (33 deduplicated att
     'value',
     'min',
     'max',
-    'qualitative_level',
     'operator',
     'unit',
   ]);
@@ -217,12 +216,14 @@ test('attribute schema is synced with Attributes table.docx (33 deduplicated att
     'water_regime',
     'sowing_window',
     'planting_cycle',
-    'propagule_type',
     'physical_damage_loss',
     'purity_status',
   ]);
   assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['polarity', 'time_role']);
-  assert.ok(getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
+  assert.ok(!getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
+  assert.ok(getAllowedAttributes('Pesticide').includes('application_timing'));
+  assert.ok(!getAllowedAttributes('Fertilizer').includes('application_timing'));
+  assert.ok(!getAllowedAttributes('Agricultural technologies (AGTE)').includes('application_timing'));
   assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('direction'));
   assert.ok(!getAllowedAttributes('Weed').includes('purity_status'));
   assert.equal(cleanAttributes({ polarity: 'positive', value: 55, empty: '', nil: null }).polarity, 'positive');
@@ -231,6 +232,8 @@ test('attribute schema is synced with Attributes table.docx (33 deduplicated att
 
   // Deduplicated / removed attributes must not exist
   for (const removed of [
+    'qualitative_level',
+    'propagule_type',
     'probability',
     'chemical_class',
     'origin_type',
@@ -252,7 +255,7 @@ test('attribute schema is synced with Attributes table.docx (33 deduplicated att
     assert.equal(ATTRIBUTE_DEFINITIONS[removed], undefined, `Removed attribute "${removed}" must not exist`);
   }
 
-  // Every attribute must have a valid kind and non-empty description from Attributes table.docx
+  // Every attribute must have a valid kind and non-empty description
   for (const [attrKey, def] of Object.entries(ATTRIBUTE_DEFINITIONS)) {
     assert.ok(
       ['enum', 'number', 'numeric_or_ratio'].includes(def.kind),
@@ -285,13 +288,37 @@ test('attribute schema is synced with Attributes table.docx (33 deduplicated att
   assert.equal(isValidAttributeValue('min', '13:0:45'), false);
   assert.equal(isValidAttributeValue('max', '25.5'), true);
 
-  // Spot-check enum values synced with Attributes table.docx
+  // Spot-check deduplicated enum options (verifying overlapping options were removed)
   assert.equal(isValidAttributeValue('polarity', 'ineffective'), true);
   assert.equal(isValidAttributeValue('polarity', 'conditional'), true);
   assert.equal(isValidAttributeValue('crop_group', 'pulse'), true);
+  assert.equal(isValidAttributeValue('crop_group', 'fodder'), false);
   assert.equal(isValidAttributeValue('crop_group', 'cereal'), false);
   assert.equal(isValidAttributeValue('crop_subtype', 'kabuli'), true);
   assert.equal(isValidAttributeValue('crop_subtype', 'non_bt'), true);
+  assert.equal(isValidAttributeValue('sowing_window', 'timely_sown'), true);
+  assert.equal(isValidAttributeValue('sowing_window', 'optimum_sowing'), false);
+  assert.equal(isValidAttributeValue('physical_damage_loss', 'shattering'), true);
+  assert.equal(isValidAttributeValue('physical_damage_loss', 'denudation'), false);
+  assert.equal(isValidAttributeValue('physical_damage_loss', 'defoliation'), false);
+  assert.equal(isValidAttributeValue('physical_damage_loss', 'cane_breaking'), false);
+  assert.equal(isValidAttributeValue('physical_damage_loss', 'over_ripening'), false);
+  assert.equal(isValidAttributeValue('application_timing', 'pre_emergence'), true);
+  assert.equal(isValidAttributeValue('application_timing', 'post_emergence'), true);
+  assert.equal(isValidAttributeValue('application_timing', 'at_sowing'), false);
+  assert.equal(isValidAttributeValue('application_timing', 'before_irrigation'), false);
+  assert.equal(isValidAttributeValue('per_unit', 'kg_seed'), true);
+  assert.equal(isValidAttributeValue('per_unit', 'acre'), false);
+  assert.equal(isValidAttributeValue('per_unit', 'tree'), false);
+  assert.equal(isValidAttributeValue('per_unit', 'week'), false);
+  assert.equal(isValidAttributeValue('unit', 'kg'), true);
+  for (const tUnit of ['hours', 'days', 'weeks', 'months', 'years']) {
+    assert.equal(isValidAttributeValue('unit', tUnit), false, `Time unit "${tUnit}" moved to Time (TIME)`);
+  }
+  assert.equal(isValidAttributeValue('measurement_type', 'dosage'), true);
+  for (const tType of ['repeat_interval', 'time_window', 'days_after_sowing']) {
+    assert.equal(isValidAttributeValue('measurement_type', tType), false, `Temporal measurement_type "${tType}" moved to Time (TIME)`);
+  }
   assert.equal(isValidAttributeValue('severity', 'severe'), true);
   assert.equal(isValidAttributeValue('severity', 'yellow'), false);
   assert.equal(isValidAttributeValue('severity', 'red'), false);
@@ -301,7 +328,9 @@ test('attribute schema is synced with Attributes table.docx (33 deduplicated att
   assert.equal(isValidAttributeValue('carrier_medium', 'water'), false);
   assert.equal(isValidAttributeValue('time_role', 'repeat_interval'), true);
   assert.equal(isValidAttributeValue('mix_or_rotation_rule', 'no_tank_mix'), true);
-  assert.equal(isValidAttributeValue('moisture_state', 'excess'), true);
+  assert.equal(isValidAttributeValue('moisture_state', 'optimum'), true);
+  assert.equal(isValidAttributeValue('moisture_state', 'deficit'), true);
+  assert.equal(isValidAttributeValue('moisture_state', 'excess'), false);
   assert.equal(isValidAttributeValue('moisture_state', 'waterlogged'), false);
   assert.equal(isValidAttributeValue('resistance_trait', '__custom__'), false);
 });

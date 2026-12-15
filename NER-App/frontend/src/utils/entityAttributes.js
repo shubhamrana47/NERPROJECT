@@ -1,11 +1,12 @@
 /**
- * Entity attribute schema synced verbatim with Attributes table.docx (33 attributes).
+ * Entity attribute schema synced verbatim with Attributes table.docx (31 attributes,
+ * strictly deduplicated against FINAL_ENTITY_TABLE (1).docx).
  * Attributes are optional key-value metadata attached to tagged entity spans.
- * - 30 attributes use closed fixed dropdown option lists (kind: "enum").
+ * - 28 attributes use closed fixed dropdown option lists (kind: "enum").
  * - 3 quantitative attributes use validated numeric / ratio inputs:
  *     - value: Numeric (float / ratio string)
  *     - min, max: Numeric (float)
- * Each attribute carries its description (Meaning) and advisory examples for hover tooltips.
+ * Each attribute carries its description (Meaning) for hover tooltips.
  */
 
 const NUMERIC_PATTERN = /^-?\d+(?:\.\d+)?$/;
@@ -119,53 +120,31 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "number",
     "kindLabel": "Numeric (float)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Lower bound of a numerical range for dosages, spacing, durations, temperatures, or readings.",
+    "description": "Lower bound of a numerical range for dosages, spacing, depth, spray volume, percentages, or temperatures (time durations stay on Time entity).",
     "format": "Numeric lower bound (e.g., 10 in 10-15 cm, 25 in 25-50 kg)",
     "placeholder": "e.g. 10",
     "examples": [
-      "[10 / 25 / 30] \"plant to plant distance of 10-15 cm\" (PUN-0246); \"add 25-50 kg urea\" (PUN-0075); \"after 30-35 days of sowing\" (PUN-0012)",
-      "[4 / 85] \"tree of 4-6 years old\" (PUN-0262); \"leads to 85-90% defoliation\" (PUN-0159)"
+      "[10 / 20 / 25] \"plant to plant distance of 10-15 cm\" (PUN-0246); \"20-25 cm deep trenches\" (PUN-0072); \"add 25-50 kg urea\" (PUN-0075)",
+      "[80 / 85] \"in 80-100 litres of water\" (PUN-0223); \"leads to 85-90% defoliation\" (PUN-0159)"
     ]
   },
   "max": {
     "kind": "number",
     "kindLabel": "Numeric (float)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Upper bound of a numerical range for dosages, spacing, durations, temperatures, or readings.",
+    "description": "Upper bound of a numerical range for dosages, spacing, depth, spray volume, percentages, or temperatures (time durations stay on Time entity).",
     "format": "Numeric upper bound (e.g., 15 in 10-15 cm, 50 in 25-50 kg)",
     "placeholder": "e.g. 15",
     "examples": [
-      "[15 / 50 / 35] \"distance of 10-15 cm\" (PUN-0246); \"25-50 kg urea\" (PUN-0075); \"after 30-35 days of sowing\" (PUN-0012)",
-      "[6 / 90] \"tree of 4-6 years old\" (PUN-0262); \"85-90% defoliation\" (PUN-0159)"
-    ]
-  },
-  "qualitative_level": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Quantitative Measurement & Units",
-    "description": "Non-numeric qualitative level or anomaly used when no exact number is stated (e.g., high humidity, below-normal rain, high pest population).",
-    "values": [
-      "zero",
-      "trace",
-      "low",
-      "below_normal",
-      "normal",
-      "moderate",
-      "above_normal",
-      "high",
-      "very_high",
-      "extreme"
-    ],
-    "examples": [
-      "[high] \"If the population is high, spray 500 mL of Ekalux 25 EC\" (PUN-0223); \"If high humidity... persists\" (PUN-0123)",
-      "[moderate] \"In medium fertility soils\" (PUN-0001); \"moderate damage\" (PUN-0085)"
+      "[15 / 25 / 50] \"distance of 10-15 cm\" (PUN-0246); \"20-25 cm deep trenches\" (PUN-0072); \"25-50 kg urea\" (PUN-0075)",
+      "[100 / 90] \"in 80-100 litres of water\" (PUN-0223); \"85-90% defoliation\" (PUN-0159)"
     ]
   },
   "operator": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Comparison or approximation operator qualifying a numeric quantity (e.g., > for 'exceeds 5% dead hearts', ~ for 'about half gram').",
+    "description": "Comparison or approximation operator qualifying a numeric quantity or temperature threshold (e.g., > for 'exceeds 5% dead hearts', ~ for 'about half gram').",
     "values": [
       "=",
       ">",
@@ -176,7 +155,6 @@ export const ATTRIBUTE_DEFINITIONS = {
     ],
     "examples": [
       "[>] \"showing more than 5% dead hearts (Economic Threshold Level, ETL)\" (PUN-0155); \"if the damage exceeds 5% level\" (PUN-0244)",
-      "[<=] \"within 2 days of sowing\" (PUN-0001); \"within 24 hours of spraying\" (PUN-0111)",
       "[~] \"reduces wheat yield by about 1.5 quintal per acre\" (PUN-0139); \"about half gram\" (PUN-0285)"
     ]
   },
@@ -184,7 +162,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Standard unit of measurement (object nouns like traps/cards/sprays stay as AGEQ/AGTE entities; use 'count' here and link via relation).",
+    "description": "Non-temporal unit of measurement for weight, volume, length, concentration, temperature, wind speed, counts, or currency (time units belong on Time entity; object nouns stay as AGEQ/AGTE entities).",
     "values": [
       "kg",
       "g",
@@ -201,11 +179,6 @@ export const ATTRIBUTE_DEFINITIONS = {
       "ppm",
       "°C",
       "km/h",
-      "hours",
-      "days",
-      "weeks",
-      "months",
-      "years",
       "count",
       "ratio",
       "shade",
@@ -213,7 +186,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     ],
     "examples": [
       "[weight / vol] \"55 kg DAP\" (PUN-0001); \"60 g\" / \"1.5 litre\" (PUN-0001); \"10 mg\" / \"10 ppm\" (PUN-0073); \"6 tonnes of FYM\" (PUN-0047); \"1.5 quintal\" (PUN-0139)",
-      "[time / dim] \"within 24 hours\" (PUN-0111); \"4-6 years old\" (PUN-0262); \"10x15 cm\" (PUN-0021)",
+      "[dimension] \"10x15 cm\" / \"5 x 0.75 cm size\" (PUN-0021); \"15 cm row spacing\" (PUN-0243)",
       "[count / shade] \"16 PAU fruit fly traps\" [count] (PUN-0316); \"4 sprays\" [count] (PUN-0064); \"shade no 4\" [shade] (PUN-0118)"
     ]
   },
@@ -221,11 +194,9 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Denominator unit for rate-based measurements, dosages, ETL thresholds, or frequencies (avoid double-tagging 'per acre' as Field_Area when captured here).",
+    "description": "Non-area, non-time denominator unit for rate-based measurements and ETL thresholds (acre/tree belong on Field_Area; week belongs on Time entity).",
     "values": [
-      "acre",
       "ha",
-      "tree",
       "plant",
       "kg_seed",
       "kg_soil",
@@ -233,20 +204,18 @@ export const ATTRIBUTE_DEFINITIONS = {
       "spot",
       "tiller",
       "leaf",
-      "fruiting_body",
-      "week"
+      "fruiting_body"
     ],
     "examples": [
-      "[acre / tree] \"55 kg DAP/acre\" (PUN-0001); \"@50ml per tree\" (PUN-0249); \"25-50 kg/tree\" (PUN-0262)",
-      "[seed / soil / water] \"15 g/kg seed\" (PUN-0030); \"25 g of Delfin WG... per kg soil\" (PUN-0285); \"3g/litre of water\" (PUN-0249)",
-      "[spot / leaf / week] \"40 spots per acre\" (PUN-0021); \"6 leaves out of 10\" (PUN-0118); \"twice a week\" (PUN-0075)"
+      "[seed / soil / water] \"15 g/kg seed\" (PUN-0030); \"25 g of Delfin WG... per kg soil\" (PUN-0285); \"Copper oxychloride 50 WP (3g/litre of water)\" (PUN-0249)",
+      "[spot / leaf / fruiting_body] \"uniformly at 40 spots\" (PUN-0021); \"6 leaves out of 10\" (PUN-0118); \"freshly shed/intact fruiting bodies\" (PUN-0183)"
     ]
   },
   "measurement_type": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Semantic category of a Quantity/Other_Quantity measurement (Quantity has no Level-1 entity subtypes, so this cleanly classifies what is being measured).",
+    "description": "Semantic category of a Quantity/Other_Quantity measurement (time windows, intervals, and days after sowing belong on Time entity via time_role).",
     "values": [
       "dosage",
       "carrier_volume",
@@ -257,9 +226,6 @@ export const ATTRIBUTE_DEFINITIONS = {
       "concentration",
       "npk_ratio",
       "count_or_frequency",
-      "repeat_interval",
-      "time_window",
-      "days_after_sowing",
       "etl_threshold",
       "damage_pct",
       "defoliation_pct",
@@ -271,21 +237,20 @@ export const ATTRIBUTE_DEFINITIONS = {
     "examples": [
       "[dosage / carrier] \"@ 1.5 litre per acre\" [dosage] + \"200 litres of water\" [carrier_volume] (PUN-0001)",
       "[spacing / depth] \"row spacing of 45cm\" + \"plant to plant distance of 10-15 cm\" (PUN-0273); \"20-25 cm deep trenches\" (PUN-0072)",
-      "[etl / lcc / age] \"more than 5% dead hearts (Economic Threshold Level, ETL)\" (PUN-0155); \"shade no 4\" (PUN-0118); \"30 days old seedlings\" (PUN-0029)"
+      "[etl / lcc] \"more than 5% dead hearts (Economic Threshold Level, ETL)\" (PUN-0155); \"shade no 4\" (PUN-0118); \"85-90% defoliation\" (PUN-0159)"
     ]
   },
   "crop_group": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Crop & Cultivar Traits",
-    "description": "Broad agronomic category NOT already defined inside Crop Level-1 subtypes (FieldCrop already covers cereals/grain/oilseed/cash crops; Vegetable & Fruit are separate subtypes).",
+    "description": "Broad agronomic category NOT covered by Crop subtypes (FieldCrop covers cereals/oil crops/cash crops, while standalone 'fodder' is covered by Products (PRO)).",
     "values": [
-      "pulse",
-      "fodder"
+      "pulse"
     ],
     "examples": [
-      "[fodder] \"Sow fodder maize (J-1007 and J-1006) for fodder\" (PUN-0086); \"meet the fodder scarcity\" (PUN-0004)",
-      "[pulse] Applies to gram/chickpea, lentil, arhar, moong, mash (PUN-0023, PUN-0030, PUN-0286)"
+      "[pulse] Applies to gram/chickpea, lentil, arhar, moong, mash (PUN-0023, PUN-0030, PUN-0286)",
+      "[note] Standalone 'fodder' is tagged as Products (PRO); FieldCrop already covers grain/oil/fibre crops."
     ]
   },
   "crop_subtype": {
@@ -327,18 +292,17 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Crop & Cultivar Traits",
-    "description": "Relative sowing/transplanting timing qualifier of a crop or cultivar (plain sowing/transplanting operations remain AGTE entities).",
+    "description": "Direct adjectival sowing/transplanting timing modifier on a crop or cultivar (standalone 'Sowing'/'optimum time' stays on Period/AGTE/Time entities).",
     "values": [
       "early_sown",
       "timely_sown",
       "normal_sown",
-      "optimum_sowing",
       "late_sown",
       "early_transplanted"
     ],
     "examples": [
       "[timely / late / normal] \"45 kg urea for timely sown crops\" & \"late sown irrigated conditions\" (PUN-0001); \"normal sown gram crop\" (PUN-0003)",
-      "[early / optimum] \"early sown oats\" (PUN-0004); \"early transplanted crop\" (PUN-0118); \"optimum sowing time\" (PUN-0107)"
+      "[early_sown / early_transplanted] \"early sown oats\" (PUN-0004); \"early transplanted crop\" (PUN-0118)"
     ]
   },
   "planting_cycle": {
@@ -356,40 +320,20 @@ export const ATTRIBUTE_DEFINITIONS = {
       "[succeeding_crop] \"timely sowing of succeeding crop in the same field\" (PUN-0190)"
     ]
   },
-  "propagule_type": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Crop & Cultivar Traits",
-    "description": "Planting material used to establish the crop (harvest residues like stubble stay under Agri_Waste entity).",
-    "values": [
-      "seed",
-      "seedling",
-      "cane_sett"
-    ],
-    "examples": [
-      "[seed / seedling] \"Treat the seed of pea\" (PUN-0030); \"Use 30 days old seedlings for canola gobhi sarson\" (PUN-0029)",
-      "[cane_sett] \"place the cane setts at the bottom of the trenches\" (PUN-0072)"
-    ]
-  },
   "physical_damage_loss": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Crop & Cultivar Traits",
-    "description": "Non-pathological physical damage or harvest loss (pathological symptoms like wilting, withering, and stunting are tagged as Symptom entities instead).",
+    "description": "Non-pathological, non-pest mechanical/harvest loss on Crop or Part (pest-induced denudation/cane_breaking belong on Symptom; defoliation on AGTE; over_ripening on Period).",
     "values": [
       "lodging",
       "shattering",
-      "over_ripening",
       "shedding",
-      "mechanical_injury",
-      "denudation",
-      "defoliation",
-      "cane_breaking"
+      "mechanical_injury"
     ],
     "examples": [
       "[shattering / lodging] \"avoid losses owing to shattering\" (PUN-0014); \"trash-twist method to minimize lodging\" (PUN-0063)",
-      "[shedding / over_ripening] \"lot of shedding of flowers and bolls\" (PUN-0092); \"Delayed harvesting may cause over-ripening\" (PUN-0198)",
-      "[injury / denudation / defoliation] \"prevent injuries to the trunk bark\" (PUN-0249); \"totally denuded\" (PUN-0223); \"85-90% defoliation\" (PUN-0159)"
+      "[shedding / mechanical_injury] \"lot of shedding of flowers and bolls\" (PUN-0092); \"prevent injuries to the trunk bark\" (PUN-0249)"
     ]
   },
   "purity_status": {
@@ -483,20 +427,14 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Agrochemicals & Scheduling",
-    "description": "Compact pre/at/post timing qualifier attached directly to a chemical or operation (full operations like preparatory tillage or cutting stay as separate AGTE entities linked via relations).",
+    "description": "Weed-emergence timing modifier on Pesticide (sowing, irrigation, and harvesting anchors are already tagged as standalone AGTE/Period entities).",
     "values": [
-      "pre_sowing",
-      "at_sowing",
       "pre_emergence",
-      "post_emergence",
-      "before_irrigation",
-      "after_irrigation",
-      "pre_harvest",
-      "post_harvest"
+      "post_emergence"
     ],
     "examples": [
-      "[sowing / emergence] \"55 kg DAP... at sowing\" + \"pre-emergence herbicides\" (PUN-0001); \"pre-sowing irrigation\" (PUN-0020)",
-      "[irrigation / harvest] \"before first irrigation\" (PUN-0256); \"After first irrigation\" (PUN-0012); \"Soon after the harvesting\" (PUN-0002)"
+      "[pre_emergence] \"apply pre-emergence herbicides Stomp 30 EC (Pendimethalin)\" (PUN-0001)",
+      "[post_emergence] Distinguishes post-emergence herbicides applied after first irrigation / 30-35 DAS (e.g., Clodinafop 15 WP, Atlantis 3.6 WDG in PUN-0012)"
     ]
   },
   "mix_or_rotation_rule": {
@@ -537,7 +475,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Agrochemicals & Scheduling",
-    "description": "Functional role of a Time mention (Time has no Level-1 entity subtypes, so this separates calendar dates, seasons, offsets, repeat intervals, and time of day).",
+    "description": "Functional role of a Time mention (Time owns all durations, offsets, intervals, dates, seasons, and time-of-day expressions).",
     "values": [
       "calendar_window",
       "season",
@@ -548,7 +486,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "examples": [
       "[calendar / season] \"25 October to 10 November\" (PUN-0023); \"during Kharif season\" (PUN-0012); \"next rabi season\" (PUN-0044)",
       "[relative_offset] \"within 2 days of sowing\" (PUN-0001); \"after 30-35 days of sowing\" (PUN-0012); \"within 24 hours of spraying\" (PUN-0111)",
-      "[repeat / time_of_day] \"at weekly interval\" (PUN-0004); \"at 10 days interval\" (PUN-0021); \"Avoid harvesting during night\" (PUN-0106)"
+      "[repeat / time_of_day] \"at weekly interval\" (PUN-0004); \"at 10 days interval\" (PUN-0021); \"twice a week\" (PUN-0075); \"Avoid harvesting during night\" (PUN-0106)"
     ]
   },
   "life_stage": {
@@ -623,16 +561,14 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Soil & Moisture State",
-    "description": "Normalized 3-level water/moisture polarity (normalizes varied SoilMoisture/HYDPH expressions like water stress, optimum moisture, and standing water without repeating entity names).",
+    "description": "Moisture state when NOT an excess-water hazard (excess water/flooding/standing water are already covered by Hydrological phenomena (HYDPH)).",
     "values": [
       "deficit",
-      "optimum",
-      "excess"
+      "optimum"
     ],
     "examples": [
       "[deficit] \"suffer from water stress during flowering\" (PUN-0092); \"fields should not be allowed to develop cracks\" (PUN-0062)",
-      "[optimum] \"When the soil attains the optimum moisture condition, loosen it\" (PUN-0002)",
-      "[excess] \"highly sensitive to standing water so drain out excessive water\" (PUN-0046); \"Avoid stagnation of water\" (PUN-0311)"
+      "[optimum] \"When the soil attains the optimum moisture condition, loosen it\" (PUN-0002)"
     ]
   }
 };
@@ -645,7 +581,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "water_regime",
     "sowing_window",
     "planting_cycle",
-    "propagule_type",
     "physical_damage_loss",
     "purity_status"
   ],
@@ -680,14 +615,12 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
   "Fertilizer": [
     "polarity",
     "direction",
-    "application_timing",
     "mix_or_rotation_rule"
   ],
   "Agricultural technologies (AGTE)": [
     "polarity",
     "direction",
-    "intensity",
-    "application_timing"
+    "intensity"
   ],
   "Agricultural machinery (AGEQ)": [],
   "Agricultural infrastructure (AGFA)": [
@@ -726,7 +659,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "value",
     "min",
     "max",
-    "qualitative_level",
     "unit"
   ],
   "Temperature (TEMP)": [
@@ -734,7 +666,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "value",
     "min",
     "max",
-    "qualitative_level",
     "operator",
     "unit"
   ],
@@ -742,8 +673,7 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "polarity",
     "intensity",
     "severity",
-    "certainty",
-    "moisture_state"
+    "certainty"
   ],
   "Natural Environment": [
     "polarity",
@@ -753,7 +683,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "value",
     "min",
     "max",
-    "qualitative_level",
     "unit",
     "moisture_state"
   ],
@@ -765,7 +694,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "value",
     "min",
     "max",
-    "qualitative_level",
     "operator",
     "unit",
     "per_unit",
@@ -776,7 +704,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "value",
     "min",
     "max",
-    "qualitative_level",
     "operator",
     "unit",
     "per_unit",
