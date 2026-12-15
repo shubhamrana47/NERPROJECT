@@ -271,7 +271,7 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
           onMouseLeave={hideTooltip}
           onFocus={(e) => showTooltip(e.currentTarget)}
           onBlur={hideTooltip}
-          className="inline-block max-w-full cursor-help truncate border-b border-dotted border-ink-faint/80 pb-px text-[12px] font-medium text-ink transition-colors hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+          className="inline-block max-w-full cursor-default truncate border-b border-dotted border-ink-faint/80 pb-px text-[12px] font-medium text-ink transition-colors hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
         >
           {label}
         </label>
