@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
-import { uploadDocument, skipInference } from './api.js';
+import { Loader2 } from 'lucide-react';
+import { uploadDocumentWithoutNER } from './api.js';
 import DocumentView from './pages/DocumentView.jsx';
 import TopHeaderBar from './components/TopHeaderBar.jsx';
 import { AnnotationProvider } from './context/AnnotationContext.jsx';
@@ -8,15 +9,13 @@ export default function App() {
   const [current, setCurrent] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [askModelChoice, setAskModelChoice] = useState(null);
   const [previewMode, setPreviewMode] = useState(false);
   const fileInputRef = useRef(null);
 
   /*
-   * The file is uploaded first and classified by the API, which is what decides
-   * the workflow. Only an annotation document is then asked about the model; a
-   * file that arrives already annotated by the pipeline opens straight into
-   * validation and is never offered a model option at all.
+   * Uploads the file without queuing model inference and opens it straight into
+   * the workspace (validation for pipeline-tagged files, manual annotation for
+   * raw passages, or resuming any already-saved annotations).
    */
   const onFile = async (e) => {
     const file = e.target.files[0];
@@ -26,39 +25,13 @@ export default function App() {
     setLoading(true);
     setError('');
     try {
-      const doc = await uploadDocument(file);
+      const doc = await uploadDocumentWithoutNER(file);
       setCurrent(doc);
       setPreviewMode(false);
-      if (doc.kind === 'validate') {
-        setAskModelChoice(null);
-      } else {
-        setAskModelChoice(doc);
-      }
     } catch (err) {
       setError(err.message);
-    }
-    setLoading(false);
-  };
-
-  /** Answered only for annotation documents, after the file is in. */
-  const handleModelChoice = async (useModel) => {
-    const doc = askModelChoice;
-    setAskModelChoice(null);
-    if (!doc || useModel) return;
-    try {
-      await skipInference(doc._id);
-      setCurrent((prev) =>
-        prev && prev._id === doc._id
-          ? {
-              ...prev,
-              segments: (prev.segments || []).map((s) =>
-                s.nerStatus === 'pending' ? { ...s, nerStatus: 'skipped' } : s
-              ),
-            }
-          : prev
-      );
-    } catch (err) {
-      setError(err.message);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -99,63 +72,22 @@ export default function App() {
           </div>
         )}
 
-        {askModelChoice && !loading && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 px-4 backdrop-blur-sm">
-            <div className="w-full max-w-md overflow-hidden rounded-md border border-rule bg-sheet shadow-[0_24px_60px_-24px_rgba(28,38,33,0.45)]">
-              <div className="border-b border-rule px-5 py-4">
-                <h2 className="font-serif text-[20px] leading-tight text-ink">
-                  Should the model read this file?
-                </h2>
-                <p className="mt-1 truncate text-[12.5px] text-ink-faint" title={askModelChoice.filename}>
-                  {askModelChoice.filename} — {(askModelChoice.segments || []).length} passages, ready now
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => handleModelChoice(true)}
-                className="block w-full border-b border-rule px-5 py-4 text-left transition hover:bg-paper"
-              >
-                <span className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
-                  <span className="inline-block h-0 w-4 border-b-2 border-solid border-machine" />
-                  Yes, suggest entities as I go
-                </span>
-                <span className="mt-1 block text-[12.5px] leading-snug text-ink-soft">
-                  The model reads the passage you are on and the next few, so you correct rather
-                  than start from nothing.
-                </span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleModelChoice(false)}
-                className="block w-full px-5 py-4 text-left transition hover:bg-paper"
-              >
-                <span className="flex items-center gap-2 text-[13.5px] font-medium text-ink">
-                  <span className="inline-block h-0 w-4 border-b-2 border-dashed border-hand" />
-                  No, I will mark everything myself
-                </span>
-                <span className="mt-1 block text-[12.5px] leading-snug text-ink-soft">
-                  No predictions at all.
-                </span>
-              </button>
-            </div>
-          </div>
-        )}
-
         {loading && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 px-4 backdrop-blur-sm">
-            <div className="rounded-md border border-rule bg-sheet px-6 py-5 text-center">
-              <p className="font-serif text-[17px] text-ink">Reading the document</p>
-              <p className="mt-1 text-[12.5px] text-ink-soft">
-                Splitting it into passages and checking what it already contains.
-              </p>
+          <div
+            role="status"
+            aria-live="polite"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-ink/30 px-4 backdrop-blur-sm"
+          >
+            <div className="flex items-center gap-2.5 rounded-md border border-rule bg-sheet px-6 py-4 shadow-[0_24px_60px_-24px_rgba(28,38,33,0.45)]">
+              <Loader2 className="h-4 w-4 animate-spin text-ink-soft" aria-hidden="true" />
+              <p className="font-serif text-[17px] text-ink">Processing...</p>
             </div>
           </div>
         )}
 
         {current ? (
           <DocumentView
+            key={current._id}
             doc={current}
             onChange={handleDocChange}
             onOpenUpload={triggerUploadModal}

@@ -189,8 +189,8 @@ test('only the 7 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subc
   assert.deepEqual(getEntitySubtypes('Location (LOC)'), []);
 });
 
-test('attribute schema is synced with Attributes table.docx (36 non-overlapping attributes with descriptions)', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 36, '36 attribute definitions synced with updated schema');
+test('attribute schema is synced with Attributes table.docx (29 non-overlapping attributes with descriptions)', () => {
+  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 29, '29 attribute definitions synced with Attributes table.docx');
   assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 29, '29 active entities configured in ENTITY_ALLOWED_ATTRIBUTES');
 
   // Discarded red entities from FINAL_ENTITY_TABLE (1).docx must not exist in ENTITY_ALLOWED_ATTRIBUTES
@@ -210,31 +210,30 @@ test('attribute schema is synced with Attributes table.docx (36 non-overlapping 
   assert.ok(!getAllowedAttributes('Disease', 'FungalDisease').includes('nutrient_element'));
   assert.ok(!getAllowedAttributes('Fertilizer').includes('nutrient_element'), 'Fertilizer already has N/P/K/Compound/Micronutrient subtypes');
 
-  // Active Soil entity carries soil_property, nutrient_element, and moisture_state
-  assert.ok(getAllowedAttributes('Soil').includes('soil_property'));
-  assert.ok(getAllowedAttributes('Soil').includes('nutrient_element'));
-  assert.ok(getAllowedAttributes('Soil').includes('moisture_state'));
+  // Active Soil entity carries soil_property, nutrient_element, and moisture_state only
+  assert.deepEqual(getAllowedAttributes('Soil'), [
+    'soil_property',
+    'nutrient_element',
+    'moisture_state',
+  ]);
   assert.deepEqual(getAllowedAttributes('Temperature (TEMP)'), [
-    'direction',
     'value',
     'min',
     'max',
-    'operator',
     'unit',
   ]);
 
   assert.deepEqual(getAllowedAttributes('Crop'), [
-    'polarity',
-    'crop_group',
     'crop_subtype',
     'water_regime',
     'sowing_window',
     'planting_cycle',
-    'physical_damage_loss',
-    'purity_status',
   ]);
-  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['polarity', 'time_role']);
-  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['polarity', 'weather_state']);
+  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_role']);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['weather_state']);
+  assert.deepEqual(getAllowedAttributes('Period (PER)'), []);
+  assert.deepEqual(getAllowedAttributes('Agri_Waste'), []);
+  assert.deepEqual(getAllowedAttributes('Symptom'), ['severity']);
   assert.ok(!getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
   assert.ok(getAllowedAttributes('Pesticide').includes('application_timing'));
   assert.ok(getAllowedAttributes('Pesticide').includes('pesticide_origin'));
@@ -243,20 +242,28 @@ test('attribute schema is synced with Attributes table.docx (36 non-overlapping 
   assert.ok(getAllowedAttributes('Fertilizer').includes('application_sequence'));
   assert.ok(getAllowedAttributes('Fertilizer').includes('carrier_medium'));
   assert.ok(!getAllowedAttributes('Fertilizer').includes('application_timing'));
-  assert.ok(!getAllowedAttributes('Agricultural technologies (AGTE)').includes('application_timing'));
-  assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('direction'));
-  assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('certainty'));
-  assert.ok(getAllowedAttributes('Agricultural technologies (AGTE)').includes('application_sequence'));
+  assert.deepEqual(getAllowedAttributes('Agricultural technologies (AGTE)'), [
+    'intensity',
+    'application_sequence',
+    'carrier_medium',
+  ]);
   assert.ok(getAllowedAttributes('Other organisms (OTHER)').includes('carrier_medium'));
-  assert.ok(getAllowedAttributes('Products (PRO)').includes('moisture_state'));
-  assert.ok(getAllowedAttributes('Field_Area').includes('moisture_state'));
-  assert.ok(!getAllowedAttributes('Weed').includes('purity_status'));
-  assert.equal(cleanAttributes({ polarity: 'positive', value: 55, empty: '', nil: null }).polarity, 'positive');
-  assert.equal(cleanAttributes({ polarity: 'positive', value: 55 }).value, 55);
+  assert.deepEqual(getAllowedAttributes('Products (PRO)'), ['moisture_state']);
+  assert.deepEqual(getAllowedAttributes('Field_Area'), ['water_regime', 'moisture_state']);
+  assert.deepEqual(getAllowedAttributes('Weed'), ['severity', 'weed_type']);
+  assert.equal(cleanAttributes({ water_regime: 'irrigated', value: 55, empty: '', nil: null }).water_regime, 'irrigated');
+  assert.equal(cleanAttributes({ water_regime: 'irrigated', value: 55 }).value, 55);
   assert.equal(cleanAttributes({ a: '', b: null }), undefined);
 
   // Deduplicated / removed attributes must not exist
   for (const removed of [
+    'polarity',
+    'direction',
+    'operator',
+    'crop_group',
+    'physical_damage_loss',
+    'purity_status',
+    'mix_or_rotation_rule',
     'qualitative_level',
     'propagule_type',
     'probability',
@@ -313,20 +320,11 @@ test('attribute schema is synced with Attributes table.docx (36 non-overlapping 
   assert.equal(isValidAttributeValue('max', '25.5'), true);
 
   // Spot-check updated & deduplicated enum options
-  assert.equal(isValidAttributeValue('polarity', 'ineffective'), true);
-  assert.equal(isValidAttributeValue('polarity', 'conditional'), true);
-  assert.equal(isValidAttributeValue('crop_group', 'pulse'), true);
-  assert.equal(isValidAttributeValue('crop_group', 'fodder'), false);
-  assert.equal(isValidAttributeValue('crop_group', 'cereal'), false);
+  assert.equal(isValidAttributeValue('crop_subtype', 'pulse'), true);
   assert.equal(isValidAttributeValue('crop_subtype', 'kabuli'), true);
   assert.equal(isValidAttributeValue('crop_subtype', 'non_bt'), true);
   assert.equal(isValidAttributeValue('sowing_window', 'timely_sown'), true);
   assert.equal(isValidAttributeValue('sowing_window', 'optimum_sowing'), false);
-  assert.equal(isValidAttributeValue('physical_damage_loss', 'shattering'), true);
-  assert.equal(isValidAttributeValue('physical_damage_loss', 'denudation'), false);
-  assert.equal(isValidAttributeValue('physical_damage_loss', 'defoliation'), false);
-  assert.equal(isValidAttributeValue('physical_damage_loss', 'cane_breaking'), false);
-  assert.equal(isValidAttributeValue('physical_damage_loss', 'over_ripening'), false);
   assert.equal(isValidAttributeValue('application_timing', 'pre_emergence'), true);
   assert.equal(isValidAttributeValue('application_timing', 'post_emergence'), true);
   assert.equal(isValidAttributeValue('application_timing', 'at_sowing'), false);
@@ -350,6 +348,7 @@ test('attribute schema is synced with Attributes table.docx (36 non-overlapping 
   assert.equal(isValidAttributeValue('severity', 'red'), false);
   assert.equal(isValidAttributeValue('formulation_type', 'WDG'), true);
   assert.equal(isValidAttributeValue('formulation_type', 'granules'), true);
+  assert.equal(isValidAttributeValue('formulation_type', 'mixture'), false);
   assert.equal(isValidAttributeValue('formulation_type', 'talc_formulation'), false);
   assert.equal(isValidAttributeValue('pesticide_origin', 'biopesticide'), true);
   assert.equal(isValidAttributeValue('pesticide_origin', 'botanical'), true);
@@ -361,7 +360,6 @@ test('attribute schema is synced with Attributes table.docx (36 non-overlapping 
   assert.equal(isValidAttributeValue('carrier_medium', 'talc'), true);
   assert.equal(isValidAttributeValue('time_role', 'repeat_interval'), true);
   assert.equal(isValidAttributeValue('time_role', 'duration_or_age'), true);
-  assert.equal(isValidAttributeValue('mix_or_rotation_rule', 'no_tank_mix'), true);
   assert.equal(isValidAttributeValue('soil_property', 'light_textured'), true);
   assert.equal(isValidAttributeValue('soil_property', 'calcareous'), true);
   assert.equal(isValidAttributeValue('soil_property', 'nutrient_deficient'), true);
@@ -502,25 +500,25 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
   });
 
   // Hovering an attribute name displays its respective description tooltip from Attributes table.docx
-  const polarityLabel = attrPanel.querySelector('[data-attr-label="polarity"]');
-  assert.ok(polarityLabel, 'Polarity attribute label renders with data-attr-label');
+  const waterRegimeLabel = attrPanel.querySelector('[data-attr-label="water_regime"]');
+  assert.ok(waterRegimeLabel, 'Water Regime attribute label renders with data-attr-label');
   assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hidden before hover');
 
   await globalThis.__act(async () => {
-    polarityLabel.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }));
+    waterRegimeLabel.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }));
   });
   const tooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
   assert.ok(tooltip, 'Attribute hover tooltip renders when hovering attribute name');
-  assert.equal(tooltip.getAttribute('data-tooltip-attr'), 'polarity');
+  assert.equal(tooltip.getAttribute('data-tooltip-attr'), 'water_regime');
   assert.equal(
     tooltip.textContent,
-    getAttributeDescription('polarity'),
+    getAttributeDescription('water_regime'),
     'Hover tooltip renders description only'
   );
 
   // Moving mouse away hides the tooltip
   await globalThis.__act(async () => {
-    polarityLabel.dispatchEvent(new dom.window.MouseEvent('mouseout', { bubbles: true }));
+    waterRegimeLabel.dispatchEvent(new dom.window.MouseEvent('mouseout', { bubbles: true }));
   });
   assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hides on mouse leave');
 
@@ -542,23 +540,23 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
   });
   assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hides on blur');
 
-  const polaritySelect = attrPanel.querySelector('[data-attr-input="polarity"]');
-  assert.ok(polaritySelect, 'Polarity dropdown renders for Crop');
-  assert.equal(polaritySelect.value, '', 'Starts unset (optional)');
+  const waterRegimeSelect = attrPanel.querySelector('[data-attr-input="water_regime"]');
+  assert.ok(waterRegimeSelect, 'Water Regime dropdown renders for Crop');
+  assert.equal(waterRegimeSelect.value, '', 'Starts unset (optional)');
 
-  // Select "positive" from the polarity dropdown
+  // Select "irrigated" from the water_regime dropdown
   const nativeSetter = Object.getOwnPropertyDescriptor(
     dom.window.HTMLSelectElement.prototype,
     'value'
   ).set;
   await globalThis.__act(async () => {
-    nativeSetter.call(polaritySelect, 'positive');
-    polaritySelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    nativeSetter.call(waterRegimeSelect, 'irrigated');
+    waterRegimeSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
 
   assert.equal(
-    attrPanel.querySelector('[data-attr-input="polarity"]').value,
-    'positive',
+    attrPanel.querySelector('[data-attr-input="water_regime"]').value,
+    'irrigated',
     'Selected attribute value persists on the focused entity'
   );
   assert.ok(attrTab.textContent.includes('1'), 'Attributes tab badge shows 1 selected attribute');
@@ -572,7 +570,7 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
     clearBtn.click();
   });
   assert.equal(
-    attrPanel.querySelector('[data-attr-input="polarity"]').value,
+    attrPanel.querySelector('[data-attr-input="water_regime"]').value,
     '',
     'Clear attributes resets dropdown back to unset'
   );
@@ -602,7 +600,7 @@ test('backend exports preserve type, subtype, and optional attributes cleanly', 
             text: 'wheat',
             label: 'Crop',
             subtype: 'Food Crop',
-            attributes: { polarity: 'positive', sowing_window: 'timely_sown' },
+            attributes: { water_regime: 'irrigated', sowing_window: 'timely_sown' },
             start: 4,
             end: 9,
             confidence: 1,
@@ -629,7 +627,7 @@ test('backend exports preserve type, subtype, and optional attributes cleanly', 
   assert.equal(annEntities[0].type, 'Crop');
   assert.equal(annEntities[0].subtype, 'Food Crop');
   assert.deepEqual(annEntities[0].attributes, {
-    polarity: 'positive',
+    water_regime: 'irrigated',
     sowing_window: 'timely_sown',
   });
   assert.equal(annEntities[1].type, 'Cultivar (CUL)');
@@ -650,7 +648,7 @@ test('backend exports preserve type, subtype, and optional attributes cleanly', 
             text: 'wheat',
             label: 'Crop',
             subtype: 'Food Crop',
-            attributes: { polarity: 'positive', water_regime: 'irrigated' },
+            attributes: { crop_subtype: 'pulse', water_regime: 'irrigated' },
             start: 4,
             end: 9,
             confidence: 1,
@@ -668,7 +666,7 @@ test('backend exports preserve type, subtype, and optional attributes cleanly', 
   assert.equal(valExport.type, 'Crop');
   assert.equal(valExport.subtype, 'Food Crop');
   assert.deepEqual(valExport.attributes, {
-    polarity: 'positive',
+    crop_subtype: 'pulse',
     water_regime: 'irrigated',
   });
 });
@@ -693,7 +691,7 @@ test('Option 1 + Option 2: user can change entity type inline in Attributes pane
     taggedSpan.click();
   });
 
-  // Switch to Attributes tab and set one shared attribute (polarity) and one Crop-only attribute (crop_group)
+  // Switch to Attributes tab and set one shared attribute (water_regime) and one Crop-only attribute (planting_cycle)
   await globalThis.__act(async () => {
     palette.querySelector('[data-testid="tab-entity-attributes"]').click();
   });
@@ -703,20 +701,20 @@ test('Option 1 + Option 2: user can change entity type inline in Attributes pane
     'value'
   ).set;
 
-  const polaritySelect = palette.querySelector('[data-attr-input="polarity"]');
-  const cropGroupSelect = palette.querySelector('[data-attr-input="crop_group"]');
-  assert.ok(polaritySelect && cropGroupSelect, 'Crop attributes render');
+  const waterRegimeSelect = palette.querySelector('[data-attr-input="water_regime"]');
+  const plantingCycleSelect = palette.querySelector('[data-attr-input="planting_cycle"]');
+  assert.ok(waterRegimeSelect && plantingCycleSelect, 'Crop attributes render');
 
   await globalThis.__act(async () => {
-    nativeSetter.call(polaritySelect, 'positive');
-    polaritySelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    nativeSetter.call(waterRegimeSelect, 'irrigated');
+    waterRegimeSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
   await globalThis.__act(async () => {
-    nativeSetter.call(cropGroupSelect, 'pulse');
-    cropGroupSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    nativeSetter.call(plantingCycleSelect, 'ratoon_crop');
+    plantingCycleSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
 
-  // Option 1: Change entity type inline from Attributes panel (Crop -> Pesticide)
+  // Option 1: Change entity type inline from Attributes panel (Crop -> Cultivar (CUL))
   const changeTypeBtn = palette.querySelector('[data-testid="attributes-change-type-btn"]');
   assert.ok(changeTypeBtn, 'Inline change-type button renders in Attributes panel');
   await globalThis.__act(async () => {
@@ -725,30 +723,30 @@ test('Option 1 + Option 2: user can change entity type inline in Attributes pane
 
   const picker = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
   assert.ok(picker, 'LabelPicker popover opens from Attributes panel');
-  const pesticideOption = picker.querySelector('[data-picker-entity="Pesticide"]');
-  assert.ok(pesticideOption, 'Pesticide option exists in inline LabelPicker');
+  const cultivarOption = picker.querySelector('[data-picker-entity="Cultivar (CUL)"]');
+  assert.ok(cultivarOption, 'Cultivar (CUL) option exists in inline LabelPicker');
   await globalThis.__act(async () => {
-    pesticideOption.click();
+    cultivarOption.click();
   });
 
-  // Verify Attributes panel updated immediately to Pesticide, keeping polarity and dropping crop_group
+  // Verify Attributes panel updated immediately to Cultivar (CUL), keeping water_regime and dropping planting_cycle
   assert.ok(
-    palette.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Pesticide'),
-    'Inline entity button updates to Pesticide'
+    palette.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Cultivar (CUL)'),
+    'Inline entity button updates to Cultivar (CUL)'
   );
   assert.equal(
-    palette.querySelector('[data-attr-input="polarity"]').value,
-    'positive',
-    'Compatible polarity attribute is preserved across entity type change'
+    palette.querySelector('[data-attr-input="water_regime"]').value,
+    'irrigated',
+    'Compatible water_regime attribute is preserved across entity type change'
   );
   assert.equal(
-    palette.querySelector('[data-attr-input="crop_group"]'),
+    palette.querySelector('[data-attr-input="planting_cycle"]'),
     null,
-    'Incompatible Crop-only attribute is removed after changing to Pesticide'
+    'Incompatible Crop-only attribute is removed after changing to Cultivar (CUL)'
   );
   assert.ok(
-    palette.querySelector('[data-attr-input="formulation_type"]'),
-    'New Pesticide-specific attributes render immediately'
+    palette.querySelector('[data-attr-input="maturity_group"]'),
+    'New Cultivar-specific attributes render immediately'
   );
 
   // Option 2: Switch to Entity labels tab in Annotate mode and click Disease to relabel in place
@@ -761,7 +759,7 @@ test('Option 1 + Option 2: user can change entity type inline in Attributes pane
     'Relabel context banner shows the focused span'
   );
   assert.equal(
-    palette.querySelector('[data-entity-card="Pesticide"]').getAttribute('data-entity-current'),
+    palette.querySelector('[data-entity-card="Cultivar (CUL)"]').getAttribute('data-entity-current'),
     'true',
     'Current entity card is highlighted'
   );

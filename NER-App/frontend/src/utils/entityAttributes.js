@@ -1,8 +1,8 @@
 /**
- * Entity attribute schema synced verbatim with Attributes table.docx (36 attributes,
+ * Entity attribute schema synced verbatim with Attributes table.docx (29 attributes,
  * strictly synced & deduplicated against active non-red entities in FINAL_ENTITY_TABLE (1).docx).
  * Attributes are optional key-value metadata attached to tagged entity spans.
- * - 33 attributes use closed fixed dropdown option lists (kind: "enum").
+ * - 26 attributes use closed fixed dropdown option lists (kind: "enum").
  * - 3 quantitative attributes use validated numeric / ratio inputs:
  *     - value: Numeric (float / ratio string)
  *     - min, max: Numeric (float)
@@ -13,47 +13,11 @@ const NUMERIC_PATTERN = /^-?\d+(?:\.\d+)?$/;
 const RATIO_PATTERN = /^\d+(?:\.\d+)?(?::\d+(?:\.\d+)?)+$/;
 
 export const ATTRIBUTE_DEFINITIONS = {
-  "polarity": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Stance, Direction & Certainty",
-    "description": "Indicates whether the entity/action mention is framed positively (recommended/beneficial/favourable), negatively (avoided/prohibited/excepted, e.g., except sub-mountainous districts), conditionally (only if/when/need-based), or as ineffective (e.g., chemical spray not helpful).",
-    "values": [
-      "positive",
-      "negative",
-      "conditional",
-      "ineffective"
-    ],
-    "examples": [
-      "[negative] \"Avoid irrigation in sarson /raya\" (PUN-0014); \"Do not apply Accord Plus... on Unnat PBW 550\" (PUN-0012); \"Avoid the use of Shagun 21-11 and ACM-9 on light textured soils\" (PUN-0012)",
-      "[ineffective] \"Spray with any chemical will not be helpful to control this disease\" (PUN-0118)",
-      "[conditional / positive] \"apply gypsum @ 80 kg per acre particularly in sulphur deficient soils\" (PUN-0065); \"Prevailing weather is favourable for false smut\" (PUN-0071)"
-    ]
-  },
-  "direction": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Stance, Direction & Certainty",
-    "description": "Indicates directional trend or change on an entity (e.g., delay maturity/threshing, hasten boll opening, reduce head rice recovery/market price, maintain optimum grain moisture, increase disease or double fertilizer dose).",
-    "values": [
-      "increase",
-      "decrease",
-      "delay",
-      "hasten",
-      "maintain"
-    ],
-    "examples": [
-      "[delay] \"otherwise the maturity of the crop will be delayed\" (PUN-0286); \"The delayed threshing\" (PUN-0198)",
-      "[hasten] \"To hasten boll opening last irrigation may be given\" (PUN-0092)",
-      "[decrease] \"reduced head rice recovery and ultimately reduces the market price\" (PUN-0198)",
-      "[maintain / increase] \"maintain the optimum grain moisture\" (PUN-0190); \"Addition of nitrogen will further increase the disease\" (PUN-0118); \"double the dose of single superphosphate\" (PUN-0023)"
-    ]
-  },
   "intensity": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Intensity & Severity",
-    "description": "Describes qualitative physical strength, level, or depth of a weather/hydrological event, soil layer, or agronomic practice (numeric depths like 20-25 cm stay on Other_Quantity with measurement_type: depth).",
+    "aspect": "Intensity, Severity & Forecast Status",
+    "description": "Qualitative physical strength, level, or depth of a weather/hydrological event or agronomic practice (numeric depths stay on Other_Quantity; soil texture stays on Soil.soil_property).",
     "values": [
       "light",
       "moderate",
@@ -64,7 +28,7 @@ export const ATTRIBUTE_DEFINITIONS = {
       "low"
     ],
     "examples": [
-      "[light] \"Apply light irrigation at regular interval\" (PUN-0016); \"if frost occurs, apply light irrigation\" (PUN-0135); \"water after applying light soil\" (PUN-0021)",
+      "[light] \"Apply light irrigation at regular interval\" (PUN-0016); \"if frost occurs, apply light irrigation\" (PUN-0135)",
       "[deep] \"Avoid deep hoeing to prevent injuries to the trunk bark\" (PUN-0249)",
       "[heavy / high] \"After heavy rains, the excess water should be drained\" (PUN-0075); \"If high humidity and cloudy weather persists\" (PUN-0123)"
     ]
@@ -72,8 +36,8 @@ export const ATTRIBUTE_DEFINITIONS = {
   "severity": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Intensity & Severity",
-    "description": "Describes seriousness of crop damage, pest/weed infestation, disease, symptom, or meteorological/hydrological hazard (IMD color alerts omitted to avoid confusion with color symptoms like yellow stripes or red rot).",
+    "aspect": "Intensity, Severity & Forecast Status",
+    "description": "Seriousness of crop damage, pest/weed infestation, disease infection, symptom, or meteorological/hydrological hazard (distinct from event magnitude on intensity).",
     "values": [
       "mild",
       "moderate",
@@ -87,8 +51,8 @@ export const ATTRIBUTE_DEFINITIONS = {
   "certainty": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Stance, Direction & Certainty",
-    "description": "Indicates epistemic certainty or forecast likelihood of an event, weather condition, soil stress, sowing delay, or pest/disease occurrence (replaces redundant probability attribute).",
+    "aspect": "Intensity, Severity & Forecast Status",
+    "description": "Forecast or occurrence status of a weather/hydrological event or pest/disease risk (distinguishes forecasted/possible risks from observed outbreaks).",
     "values": [
       "confirmed",
       "observed",
@@ -100,14 +64,14 @@ export const ATTRIBUTE_DEFINITIONS = {
     "examples": [
       "[expected] \"as dry and cold weather expected in coming 4-5 days\" (PUN-0003)",
       "[possible] \"damage from possible rainfall/thunderstorm/gusty winds\" (PUN-0044); \"possible dry weather\" (PUN-0009)",
-      "[likely / observed] \"where sowing is likely to be delayed\" (PUN-0129); \"Iron deficiency is observed\" (PUN-0173)"
+      "[observed / likely] \"Iron deficiency is observed\" (PUN-0173); \"there are chances of false smut\" (PUN-0224)"
     ]
   },
   "value": {
     "kind": "numeric_or_ratio",
     "kindLabel": "Numeric (float / ratio string)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Exact single numerical value associated with a dosage, quantity, threshold, temperature, rainfall/soil reading, or monetary amount.",
+    "description": "Exact single numerical value associated with a dosage, quantity, threshold, temperature, rainfall reading, or monetary amount (soil measurements live on Quantity/Other_Quantity linked via relation).",
     "format": "Exact numeric value (e.g., 55, 1.5, 0.5, 20000) or ratio string (e.g., 13:0:45, 2:2:250)",
     "placeholder": "e.g. 55 or 13:0:45",
     "examples": [
@@ -138,24 +102,6 @@ export const ATTRIBUTE_DEFINITIONS = {
     "examples": [
       "[15 / 25 / 50] \"distance of 10-15 cm\" (PUN-0246); \"20-25 cm deep trenches\" (PUN-0072); \"25-50 kg urea\" (PUN-0075)",
       "[100 / 90] \"in 80-100 litres of water\" (PUN-0223); \"85-90% defoliation\" (PUN-0159)"
-    ]
-  },
-  "operator": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Quantitative Measurement & Units",
-    "description": "Comparison or approximation operator qualifying a numeric quantity or temperature threshold (e.g., > for 'exceeds 5% dead hearts', ~ for 'about half gram').",
-    "values": [
-      "=",
-      ">",
-      ">=",
-      "<",
-      "<=",
-      "~"
-    ],
-    "examples": [
-      "[>] \"showing more than 5% dead hearts (Economic Threshold Level, ETL)\" (PUN-0155); \"if the damage exceeds 5% level\" (PUN-0244)",
-      "[~] \"reduces wheat yield by about 1.5 quintal per acre\" (PUN-0139); \"about half gram\" (PUN-0285)"
     ]
   },
   "unit": {
@@ -194,7 +140,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Quantitative Measurement & Units",
-    "description": "Non-area, non-time compound rate denominator for seed-treatment, soil-mix, and spray-concentration dosages (acre/ha/tree belong on Field_Area; week belongs on Time; leaf/fruiting body belong on Part).",
+    "description": "Compound dosage denominator when tagging a single rate span such as '15 g/kg seed', '25 g ... per kg soil', or '3g/litre of water' (acre/ha/tree belong on Field_Area; week belongs on Time).",
     "values": [
       "kg_seed",
       "kg_soil",
@@ -234,25 +180,13 @@ export const ATTRIBUTE_DEFINITIONS = {
       "[etl / lcc] \"more than 5% dead hearts (Economic Threshold Level, ETL)\" (PUN-0155); \"shade no 4\" (PUN-0118); \"85-90% defoliation\" (PUN-0159)"
     ]
   },
-  "crop_group": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Crop & Cultivar Traits",
-    "description": "Broad agronomic category NOT covered by Crop subtypes (FieldCrop covers cereals/oil crops/cash crops, while standalone 'fodder' is covered by Products (PRO)).",
-    "values": [
-      "pulse"
-    ],
-    "examples": [
-      "[pulse] Applies to gram/chickpea, lentil, arhar, moong, mash (PUN-0023, PUN-0030, PUN-0286)",
-      "[note] Standalone 'fodder' is tagged as Products (PRO); FieldCrop already covers grain/oil/fibre crops."
-    ]
-  },
   "crop_subtype": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Crop & Cultivar Traits",
-    "description": "Genetic, varietal, or market subgroup not covered by Crop subtypes that changes fertilizer dose, seedling age, or pest ETL threshold.",
+    "description": "Agronomic, genetic, or market subgroup not covered by Crop subtypes (FieldCrop/Vegetable/Fruit) that governs fertilizer dose, seedling age, or pest ETL threshold (absorbs pulse from crop_group).",
     "values": [
+      "pulse",
       "desi",
       "kabuli",
       "bt",
@@ -263,7 +197,7 @@ export const ATTRIBUTE_DEFINITIONS = {
       "basmati"
     ],
     "examples": [
-      "[desi / kabuli] \"50 kg single superphosphate per acre for desi gram but in case of Kabuli gram, drill... 100 kg single superphosphate/acre\" (PUN-0023)",
+      "[pulse / desi / kabuli] \"50 kg single superphosphate per acre for desi gram but in case of Kabuli gram, drill... 100 kg single superphosphate/acre\" (PUN-0023)",
       "[non_bt / desi] \"in desi cotton... 25 % plants... In non-Bt cotton... damage exceeds 5%\" (PUN-0183)",
       "[hybrid / durum / canola] \"Gobhi Sarson hybrid Hyola PAC 401\" (PUN-0100); \"durum wheat WHD 943\" (PUN-0020); \"canola gobhi sarson\" (PUN-0029)"
     ]
@@ -286,7 +220,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Crop & Cultivar Traits",
-    "description": "Direct adjectival sowing/transplanting timing modifier on a crop or cultivar (standalone 'Sowing'/'optimum time' stays on Period/AGTE/Time entities).",
+    "description": "Direct adjectival sowing/transplanting timing class of a crop or cultivar (standalone 'Sowing'/'optimum time' stays on Period/AGTE/Time entities).",
     "values": [
       "early_sown",
       "timely_sown",
@@ -312,36 +246,6 @@ export const ATTRIBUTE_DEFINITIONS = {
     "examples": [
       "[plant_crop / ratoon_crop] \"Iron deficiency is observed both in the ratoon and plant crop\" (PUN-0173); \"kept ratoon crop of sugarcane\" (PUN-0135)",
       "[succeeding_crop] \"timely sowing of succeeding crop in the same field\" (PUN-0190)"
-    ]
-  },
-  "physical_damage_loss": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Crop & Cultivar Traits",
-    "description": "Non-pathological, non-pest mechanical/harvest loss on Crop or Part (pest-induced denudation/cane_breaking belong on Symptom; defoliation on AGTE; over_ripening on Period).",
-    "values": [
-      "lodging",
-      "shattering",
-      "shedding",
-      "mechanical_injury"
-    ],
-    "examples": [
-      "[shattering / lodging] \"avoid losses owing to shattering\" (PUN-0014); \"trash-twist method to minimize lodging\" (PUN-0063)",
-      "[shedding / mechanical_injury] \"lot of shedding of flowers and bolls\" (PUN-0092); \"prevent injuries to the trunk bark\" (PUN-0249)"
-    ]
-  },
-  "purity_status": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Crop & Cultivar Traits",
-    "description": "Genetic/varietal purity status of plants in a field (e.g., roguing off-type paddy plants).",
-    "values": [
-      "true_to_type",
-      "off_type"
-    ],
-    "examples": [
-      "[off_type] \"Rogue out the weeds and off type plants from the paddy\" (PUN-0081, 6 recs total)",
-      "[note] Niche (6/323 recs; true_to_type has 0 hits)—keep only if roguing/seed-purity tracking matters."
     ]
   },
   "maturity_group": {
@@ -387,7 +291,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Agrochemicals & Scheduling",
-    "description": "Agrochemical formulation code or physical form stated on the product (not covered by Pesticide or Fertilizer subtypes; talc carrier stays on carrier_medium).",
+    "description": "Agrochemical formulation code or physical form stated on the product (not covered by Pesticide or Fertilizer subtypes; talc carrier stays on carrier_medium; chemical mixing stays in Relations).",
     "values": [
       "EC",
       "WG",
@@ -407,8 +311,7 @@ export const ATTRIBUTE_DEFINITIONS = {
       "encapsulated",
       "ester",
       "solution",
-      "paint",
-      "mixture"
+      "paint"
     ],
     "examples": [
       "[EC / WG / SE / WDG] \"Stomp 30 EC... Awkira/Momiji 85 WG... platform 385 SE\" (PUN-0001); \"Atlantis 3.6 WDG\" (PUN-0012)",
@@ -436,7 +339,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Agrochemicals & Scheduling",
-    "description": "Weed-emergence timing modifier on Pesticide (sowing, irrigation, and harvesting anchors are already tagged as standalone AGTE/Period entities).",
+    "description": "Weed-emergence timing class of a herbicide/pesticide (sowing, irrigation, and harvesting anchors are already tagged as standalone AGTE/Period entities).",
     "values": [
       "pre_emergence",
       "post_emergence"
@@ -465,29 +368,11 @@ export const ATTRIBUTE_DEFINITIONS = {
       "[subsequent] \"do not repeat the insecticide of same group in subsequent sprays\" (PUN-0117); \"subsequent spray should be done at 10 days interval\" (PUN-0183)"
     ]
   },
-  "mix_or_rotation_rule": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "aspect": "Agrochemicals & Scheduling",
-    "description": "Specifies whether agrochemicals/inputs are co-formulated/mixed (+), alternatives (or), prohibited from tank-mixing, or must be rotated across chemical groups to prevent resistance.",
-    "values": [
-      "premix",
-      "tank_mix",
-      "alternative",
-      "no_tank_mix",
-      "rotate_mode_of_action"
-    ],
-    "examples": [
-      "[premix / tank_mix] \"platform 385 SE (Pendimethalin + metribuzin)\" (PUN-0001); \"50g Streptocycline + 25 g Copper sulphate\" (PUN-0262)",
-      "[no_tank_mix / rotate] \"Do not use mixture of insecticides\" + \"do not repeat the insecticide of same group in subsequent sprays\" (PUN-0117)",
-      "[alternative] \"Use any one of herbicide... Stomp 30 EC... or Awkira/Momiji 85 WG... or use platform 385 SE\" (PUN-0001)"
-    ]
-  },
   "carrier_medium": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Agrochemicals & Scheduling",
-    "description": "Carrier substance mixed with a pesticide, foliar fertilizer, biocontrol agent, or pest-destruction method (soil is excluded because Soil is an active entity; water is included because no Water entity exists, while spray volume stays on Quantity).",
+    "description": "Non-entity carrier substance mixed with a pesticide, foliar fertilizer, biocontrol agent, or pest-destruction method (soil is excluded because Soil is an active entity; water is included because no Water entity exists, while spray volume stays on Quantity).",
     "values": [
       "water",
       "dry_sand",
@@ -542,7 +427,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Pests, Weeds & Biological Roles",
-    "description": "Pest feeding behavior, spatial pattern, or resistance/resurgence phenomenon.",
+    "description": "Pest feeding behavior, spatial infestation pattern, or insecticide resistance/resurgence trait.",
     "values": [
       "gregarious",
       "insecticide_resistance",
@@ -645,7 +530,7 @@ export const ATTRIBUTE_DEFINITIONS = {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
     "aspect": "Soil, Moisture & Weather State",
-    "description": "Specific routine meteorological condition inside the broad Weather Conditions subtype or climate-qualified location governing irrigation, spraying, harvesting, or disease risk (severe hazards belong on Meteorological Disasters; 'favourable/ideal' belongs on polarity).",
+    "description": "Specific routine meteorological condition inside the broad Weather Conditions subtype or climate-qualified location governing irrigation, spraying, harvesting, or disease risk (severe hazards belong on Meteorological Disasters).",
     "values": [
       "dry",
       "clear",
@@ -665,17 +550,12 @@ export const ATTRIBUTE_DEFINITIONS = {
 
 export const ENTITY_ALLOWED_ATTRIBUTES = {
   "Crop": [
-    "polarity",
-    "crop_group",
     "crop_subtype",
     "water_regime",
     "sowing_window",
-    "planting_cycle",
-    "physical_damage_loss",
-    "purity_status"
+    "planting_cycle"
   ],
   "Cultivar (CUL)": [
-    "polarity",
     "crop_subtype",
     "water_regime",
     "sowing_window",
@@ -683,42 +563,27 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "resistance_trait"
   ],
   "Part (PART)": [
-    "severity",
-    "physical_damage_loss"
+    "severity"
   ],
-  "Period (PER)": [
-    "direction",
-    "certainty"
-  ],
+  "Period (PER)": [],
   "Products (PRO)": [
-    "direction",
     "moisture_state"
   ],
-  "Agri_Waste": [
-    "polarity"
-  ],
+  "Agri_Waste": [],
   "Pesticide": [
-    "polarity",
     "formulation_type",
     "pesticide_origin",
     "application_timing",
     "application_sequence",
-    "mix_or_rotation_rule",
     "carrier_medium"
   ],
   "Fertilizer": [
-    "polarity",
-    "direction",
     "formulation_type",
     "application_sequence",
-    "mix_or_rotation_rule",
     "carrier_medium"
   ],
   "Agricultural technologies (AGTE)": [
-    "polarity",
-    "direction",
     "intensity",
-    "certainty",
     "application_sequence",
     "carrier_medium"
   ],
@@ -733,17 +598,14 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "behavior_resistance"
   ],
   "Disease": [
-    "direction",
     "severity",
     "certainty",
     "nutrient_element"
   ],
   "Symptom": [
-    "severity",
-    "certainty"
+    "severity"
   ],
   "Weed": [
-    "polarity",
     "severity",
     "weed_type"
   ],
@@ -753,8 +615,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "functional_role"
   ],
   "Meteorological Phenomenon": [
-    "polarity",
-    "direction",
     "intensity",
     "severity",
     "certainty",
@@ -765,28 +625,17 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "weather_state"
   ],
   "Temperature (TEMP)": [
-    "direction",
     "value",
     "min",
     "max",
-    "operator",
     "unit"
   ],
   "Hydrological phenomena (HYDPH)": [
-    "polarity",
     "intensity",
     "severity",
     "certainty"
   ],
   "Soil": [
-    "polarity",
-    "direction",
-    "intensity",
-    "certainty",
-    "value",
-    "min",
-    "max",
-    "unit",
     "soil_property",
     "nutrient_element",
     "moisture_state"
@@ -795,21 +644,17 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "moisture_state"
   ],
   "Quantity": [
-    "direction",
     "value",
     "min",
     "max",
-    "operator",
     "unit",
     "per_unit",
     "measurement_type"
   ],
   "Other_Quantity": [
-    "direction",
     "value",
     "min",
     "max",
-    "operator",
     "unit",
     "per_unit",
     "measurement_type"
@@ -819,17 +664,14 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "moisture_state"
   ],
   "Location (LOC)": [
-    "polarity",
     "weather_state"
   ],
   "Time (TIME)": [
-    "polarity",
     "time_role"
   ],
   "Organization (ORG)": [],
   "Person": [],
   "Money": [
-    "direction",
     "value",
     "unit"
   ]
