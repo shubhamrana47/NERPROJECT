@@ -293,16 +293,15 @@ test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities ma
   }
 });
 
-test('attribute schema is synced verbatim with Attributes_Table_Merged.docx (43 mandatory attributes & scoped values)', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 43, '43 attribute definitions synced with Attributes_Table_Merged.docx');
+test('attribute schema is synced verbatim with Attributes_Table_Merged.docx (41 mandatory attributes & scoped values)', () => {
+  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 41, '41 attribute definitions synced with Attributes_Table_Merged.docx');
   assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 30, '30 active entities configured');
-  assert.equal(Object.keys(SUBTYPE_ALLOWED_ATTRIBUTES).length, 9, '9 subtype-scoped attribute sets (7 Weather + Disease > OtherDisease + Time > Season)');
+  assert.equal(Object.keys(SUBTYPE_ALLOWED_ATTRIBUTES).length, 10, '10 subtype-scoped attribute sets (7 Weather + Disease > OtherDisease + Location > District + Time > Season)');
 
-  // Weather subtype scoping
+  // Weather subtype scoping (weather_state removed from WeatherCondition; retained on Humidity)
   assert.deepEqual(getAllowedAttributes('Weather', 'WeatherCondition'), [
     'intensity',
     'certainty',
-    'weather_state',
     'favourability',
   ]);
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > CloudCover'), [
@@ -360,7 +359,7 @@ test('attribute schema is synced verbatim with Attributes_Table_Merged.docx (43 
   ]);
   assert.deepEqual(getAllowedAttributes('Crop', 'FieldCrop'), [
     'crop_subtype', 'water_regime', 'sowing_window', 'planting_cycle',
-    'maturity_group', 'season', 'establishment_method', 'recommended_area',
+    'maturity_group', 'establishment_method', 'recommended_area',
   ]);
   assert.deepEqual(getAllowedAttributes('Cultivar (CUL)'), [
     'crop_subtype', 'water_regime', 'sowing_window', 'maturity_group',
@@ -370,13 +369,13 @@ test('attribute schema is synced verbatim with Attributes_Table_Merged.docx (43 
     'severity', 'crop_subtype', 'sowing_window', 'moisture_state', 'establishment_method',
   ]);
   assert.deepEqual(getAllowedAttributes('Disease', 'FungalDisease'), [
-    'severity', 'certainty', 'causal_agent_class',
+    'severity', 'certainty',
   ]);
   assert.deepEqual(getAllowedAttributes('Disease', 'OtherDisease'), [
-    'severity', 'certainty', 'nutrient_element', 'causal_agent_class',
+    'severity', 'certainty', 'nutrient_element',
   ]);
   assert.deepEqual(getAllowedAttributes('InsectPest', 'InsectaPest'), [
-    'severity', 'certainty', 'life_stage', 'behavior_resistance', 'causal_agent_class',
+    'severity', 'certainty', 'life_stage', 'behavior_resistance',
   ]);
   assert.deepEqual(getAllowedAttributes('Symptom'), ['severity', 'certainty']);
   assert.deepEqual(getAllowedAttributes('Part'), ['severity']);
@@ -407,9 +406,12 @@ test('attribute schema is synced verbatim with Attributes_Table_Merged.docx (43 
   assert.deepEqual(getAllowedAttributes('Agricultural infrastructure (AGFA)'), ['moisture_state']);
   assert.deepEqual(getAllowedAttributes('Water bodies (WATBO)'), ['moisture_state']);
   assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['weather_state', 'admin_level']);
-  assert.deepEqual(getAllowedAttributes('Location (LOC)', 'District'), ['weather_state', 'admin_level']);
-  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_role', 'reference_event', 'season']);
-  assert.deepEqual(getAllowedAttributes('Time (TIME)', 'Season'), ['time_role', 'season']);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)', 'District'), ['weather_state']);
+  assert.deepEqual(getAttributeOptions('admin_level', 'Location (LOC)'), ['state', 'region_zone', 'sub_region', 'panchayat']);
+  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_role', 'reference_event']);
+  assert.deepEqual(getAllowedAttributes('Time (TIME)', 'Season'), ['time_role']);
+  assert.equal(ATTRIBUTE_DEFINITIONS.season, undefined, 'season removed per updated doc');
+  assert.equal(ATTRIBUTE_DEFINITIONS.causal_agent_class, undefined, 'causal_agent_class removed per updated doc');
 
   // Entities with no attributes in Attributes_Table_Merged.docx
   for (const unattributed of [
@@ -633,7 +635,7 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
   const attrPanel = palette.querySelector('[data-testid="entity-attributes-panel"]');
   assert.ok(attrPanel, 'Attributes panel renders');
   const attrInputs = [...attrPanel.querySelectorAll('[data-attr-input]')];
-  assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All 8 Crop attributes render');
+  assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All 7 Crop attributes render');
 
   // Hovering an attribute name shows its verbatim description tooltip
   const waterRegimeLabel = attrPanel.querySelector('[data-attr-label="water_regime"]');

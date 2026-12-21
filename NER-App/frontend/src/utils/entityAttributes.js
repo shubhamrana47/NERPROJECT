@@ -1,10 +1,10 @@
 /**
- * Entity attribute schema synced verbatim with Attributes_Table_Merged.docx (43 mandatory
+ * Entity attribute schema synced verbatim with Attributes_Table_Merged.docx (41 mandatory
  * advisory attributes) and aligned with the 3-level entity hierarchy in
  * FINAL_ENTITY_TABLE (1).docx (30 active entities).
  *
  * Attributes are optional key-value metadata attached to tagged entity spans:
- * - 38 attributes use fixed dropdown option lists (kind: "enum").
+ * - 36 attributes use fixed dropdown option lists (kind: "enum").
  * - 1 attribute accepts numeric float or colon-delimited ratio input (value: "numeric_or_ratio").
  * - 2 attributes accept numeric float input (min, max: "number").
  * - 1 attribute accepts numeric / percentage input (concentration: "numeric_percent").
@@ -729,21 +729,6 @@ export const ATTRIBUTE_DEFINITIONS = {
       "[irrigation] \"each with first and second irrigation\" (PUN-0001); \"after first irrigation\" (PUN-0012)"
     ]
   },
-  "season": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Official Indian cropping season associated with a crop cycle or seasonal time mention—Kharif (June–October), Rabi (October–March), or Zaid (March–June) (pairs with time_role=season on Time (TIME) > Season).",
-    "values": [
-      "kharif",
-      "rabi",
-      "zaid"
-    ],
-    "examples": [
-      "[kharif] \"Do not sow sorghum and maize during Kharif season where Sulfosulfuron has been used\" (PUN-0012)",
-      "[rabi] \"timely sowing of next rabi season crop\" (PUN-0044)",
-      "[zaid] Zaid Season (March–June, summer season between Rabi and Kharif)"
-    ]
-  },
   "establishment_method": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
@@ -774,25 +759,6 @@ export const ATTRIBUTE_DEFINITIONS = {
     "examples": [
       "[entire_state / except_sub_mtn / sw_punjab] \"DBW 222 can also sow in the entire state except sub mountainous districts and PBW 803 is recommended for sowing in south western Punjab\" (PUN-0020)",
       "[sub_mountainous / all_districts] \"Sow variety PBG 5 in the sub-mountainous districts of Punjab and varieties PBG 10 and PBG-7 in all the districts\" (PUN-0023)"
-    ]
-  },
-  "causal_agent_class": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Taxonomic or etiological class of a crop pathogen, abiotic/physiological disorder, or arthropod pest governing choice of control agent (aligns with Disease Level-1 subtypes FungalDisease–OtherDisease and InsectPest Level-1 subtypes InsectaPest–OtherPest).",
-    "values": [
-      "fungal",
-      "bacterial",
-      "viral",
-      "nematode",
-      "physiological_abiotic",
-      "insecta",
-      "arachnida",
-      "other"
-    ],
-    "examples": [
-      "[fungal / bacterial / physiological] \"Sclerotinia stem rot\" (PUN-0014); \"bacterial leaf blight\" (PUN-0118); \"Citrus canker\" (PUN-0262); \"parawilt disorder\" (PUN-0073)",
-      "[insecta / viral] \"Rice stem borers\" (PUN-0155); \"fall armyworm\" (PUN-0285); \"Tungro Virus\" [viral]"
     ]
   },
   "hazard_type": {
@@ -841,7 +807,6 @@ export const ATTRIBUTE_DEFINITIONS = {
     "description": "Administrative or agro-climatic granularity of a geographic mention scoping where an advisory applies.",
     "values": [
       "state",
-      "district",
       "region_zone",
       "sub_region",
       "panchayat"
@@ -867,7 +832,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "sowing_window",
     "planting_cycle",
     "maturity_group",
-    "season",
     "establishment_method",
     "recommended_area"
   ],
@@ -882,8 +846,7 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
   ],
   "Disease": [
     "severity",
-    "certainty",
-    "causal_agent_class"
+    "certainty"
   ],
   "Fertilizer": [
     "formulation_type",
@@ -900,8 +863,7 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "severity",
     "certainty",
     "life_stage",
-    "behavior_resistance",
-    "causal_agent_class"
+    "behavior_resistance"
   ],
   "Location (LOC)": [
     "weather_state",
@@ -982,8 +944,7 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
   ],
   "Time (TIME)": [
     "time_role",
-    "reference_event",
-    "season"
+    "reference_event"
   ],
   "Water bodies (WATBO)": [
     "moisture_state"
@@ -1013,7 +974,6 @@ export const SUBTYPE_ALLOWED_ATTRIBUTES = {
   "Weather::WeatherCondition": [
     "intensity",
     "certainty",
-    "weather_state",
     "favourability"
   ],
   "Weather::Meteorological parameters > Rainfall": [
@@ -1061,20 +1021,21 @@ export const SUBTYPE_ALLOWED_ATTRIBUTES = {
   "Disease::OtherDisease": [
     "severity",
     "certainty",
-    "nutrient_element",
-    "causal_agent_class"
+    "nutrient_element"
+  ],
+  "Location (LOC)::District": [
+    "weather_state"
   ],
   "Time (TIME)::Season": [
-    "time_role",
-    "season"
+    "time_role"
   ]
 };
 
 /**
  * Returns the ordered list of allowed attribute keys for a given entity type
  * and optional subcategory (including Level-2 paths like
- * "Meteorological parameters > Rainfall" and subtype-specific attributes like
- * Disease > OtherDisease -> nutrient_element).
+ * "Meteorological parameters > Rainfall" and subtype-specific scoping like
+ * Disease > OtherDisease -> nutrient_element and Location (LOC) > District).
  */
 export function getAllowedAttributes(entityType, subtype) {
   if (!entityType) return [];
