@@ -568,7 +568,7 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
     'Level-2 subtypes collapse again on second click'
   );
 
-  // Close Weather dropdown and click "wheat" (Crop) in passage to test Attributes panel
+  // Close Weather dropdown and click "wheat" (Crop) in passage to test selected card styling and Attributes panel
   const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
     (el) => el.textContent.trim().toLowerCase() === 'wheat'
   );
@@ -576,6 +576,16 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
   await globalThis.__act(async () => {
     taggedSpan.click();
   });
+
+  // Selected entity card scales up with tinted background & thicker border, with no tick icon
+  const selectedCropBtn = palette.querySelector('[data-entity-card="Crop"]');
+  const selectedCropWrap = palette.querySelector('[data-entity-card-wrap="Crop"]');
+  assert.equal(selectedCropBtn.getAttribute('data-entity-current'), 'true', 'Focused Crop card is marked current');
+  assert.equal(Boolean(selectedCropBtn.querySelector('svg')), false, 'Selected entity card renders no tick icon');
+  assert.ok(selectedCropWrap.className.includes('scale-[1.03]'), 'Selected entity card scales up');
+  assert.ok(selectedCropWrap.className.includes('border-2'), 'Selected entity card increases border width');
+  assert.ok(selectedCropWrap.style.backgroundColor, 'Selected entity card applies tinted background');
+  assert.ok(selectedCropWrap.style.borderColor, 'Selected entity card applies entity border color');
 
   const attrTab = palette.querySelector('[data-testid="tab-entity-attributes"]');
   assert.ok(attrTab, 'Attributes tab appears when a tagged span is focused');

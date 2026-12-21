@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Check, ChevronDown, Search, SlidersHorizontal, Tags, X } from 'lucide-react';
+import { ChevronDown, Search, SlidersHorizontal, Tags, X } from 'lucide-react';
 import { useAnnotation } from '../context/AnnotationContext.jsx';
 import { LabelPicker } from './SpanListPanel.jsx';
 import {
@@ -50,7 +50,7 @@ function EntityCard({
   onHover,
   onToggleDropdown,
 }) {
-  const { border } = getEntityColorStyle(type);
+  const { bg, border, text } = getEntityColorStyle(type);
   const formatted = formatEntityLabel(type);
   const desc = ENTITY_DESCRIPTIONS[type] || '';
   const hasSubtypes = subtypes.length > 0;
@@ -73,39 +73,51 @@ function EntityCard({
           })
         }
         onMouseLeave={() => onHover?.(null)}
-        className={`group relative flex flex-col justify-between rounded-md border px-3 py-1.5 text-left transition-all focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${
+        style={isCurrent ? { backgroundColor: bg, borderColor: border } : undefined}
+        className={`group relative flex flex-col justify-between rounded-md text-left transition-all duration-150 ease-out focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-slate-900 ${
           isCurrent
-            ? 'border-ink bg-paper/80 shadow-xs'
+            ? 'z-10 scale-[1.03] border-2 px-[11px] py-[5px] shadow-sm'
             : armed
-              ? 'border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
-              : 'border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50/80 shadow-2xs'
+              ? 'border border-slate-300 bg-white px-3 py-1.5 hover:border-slate-900 hover:shadow-xs'
+              : 'border border-slate-200 bg-white px-3 py-1.5 hover:border-slate-400 hover:bg-slate-50/80 shadow-2xs'
         }`}
         aria-label={desc ? `${formatted}: ${desc}` : formatted}
       >
         <div className="flex items-center justify-between gap-1 w-full">
-          <span className="flex items-center gap-1.5">
-            <span
-              className="h-[3px] w-3.5 shrink-0 rounded-full"
-              style={{ backgroundColor: border }}
-              aria-hidden="true"
-            />
-            {isCurrent && (
-              <Check className="h-3 w-3 shrink-0 text-ink" aria-hidden="true" />
-            )}
-          </span>
+          <span
+            className="h-[3px] w-3.5 shrink-0 rounded-full"
+            style={{ backgroundColor: border }}
+            aria-hidden="true"
+          />
           {shortcut && (
-            <span className="rounded border border-slate-200 bg-slate-50 px-1 py-px font-mono text-[10px] leading-tight font-medium text-slate-600">
+            <span
+              className={`rounded border px-1 py-px font-mono text-[10px] leading-tight font-medium ${
+                isCurrent
+                  ? 'border-black/15 bg-white/80 text-slate-800'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
               {shortcut}
             </span>
           )}
         </div>
 
         <div className="mt-1 flex items-baseline justify-between gap-2 w-full leading-snug">
-          <span className={`truncate text-[12px] ${isCurrent ? 'font-semibold text-ink' : 'font-medium text-slate-800 group-hover:text-black'}`}>
+          <span
+            className={`truncate text-[12px] ${
+              isCurrent ? 'font-semibold' : 'font-medium text-slate-800 group-hover:text-black'
+            }`}
+            style={isCurrent ? { color: text } : undefined}
+          >
             {formatted}
           </span>
           {count > 0 && (
-            <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-slate-500">
+            <span
+              className={`shrink-0 font-mono text-[10.5px] tabular-nums ${
+                isCurrent ? 'font-medium opacity-85' : 'text-slate-500'
+              }`}
+              style={isCurrent ? { color: text } : undefined}
+            >
               {count.toLocaleString()}
             </span>
           )}
@@ -116,12 +128,16 @@ function EntityCard({
 
   return (
     <div
-      className={`group relative flex items-stretch overflow-hidden rounded-md border transition-all ${
-        isOpen || isCurrent
-          ? 'border-ink bg-paper/80 shadow-xs'
-          : armed
-            ? 'border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
-            : 'border-slate-200 bg-white hover:border-slate-400 shadow-2xs'
+      data-entity-card-wrap={type}
+      style={isCurrent ? { backgroundColor: bg, borderColor: border } : undefined}
+      className={`group relative flex items-stretch overflow-hidden rounded-md transition-all duration-150 ease-out ${
+        isCurrent
+          ? 'z-10 scale-[1.03] border-2 shadow-sm'
+          : isOpen
+            ? 'border border-ink bg-paper/80 shadow-xs'
+            : armed
+              ? 'border border-slate-300 bg-white hover:border-slate-900 hover:shadow-xs'
+              : 'border border-slate-200 bg-white hover:border-slate-400 shadow-2xs'
       }`}
     >
       <button
@@ -139,33 +155,48 @@ function EntityCard({
           })
         }
         onMouseLeave={() => onHover?.(null)}
-        className="flex min-w-0 flex-1 flex-col justify-between px-3 py-1.5 text-left transition-colors hover:bg-slate-50/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
+        className={`flex min-w-0 flex-1 flex-col justify-between text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
+          isCurrent
+            ? 'px-[11px] py-[5px] hover:bg-black/[0.03]'
+            : 'px-3 py-1.5 hover:bg-slate-50/80'
+        }`}
         aria-label={desc ? `${formatted}: ${desc}` : formatted}
       >
         <div className="flex items-center justify-between gap-1 w-full">
-          <span className="flex items-center gap-1.5">
-            <span
-              className="h-[3px] w-3.5 shrink-0 rounded-full"
-              style={{ backgroundColor: border }}
-              aria-hidden="true"
-            />
-            {isCurrent && (
-              <Check className="h-3 w-3 shrink-0 text-ink" aria-hidden="true" />
-            )}
-          </span>
+          <span
+            className="h-[3px] w-3.5 shrink-0 rounded-full"
+            style={{ backgroundColor: border }}
+            aria-hidden="true"
+          />
           {shortcut && (
-            <span className="rounded border border-slate-200 bg-slate-50 px-1 py-px font-mono text-[10px] leading-tight font-medium text-slate-600">
+            <span
+              className={`rounded border px-1 py-px font-mono text-[10px] leading-tight font-medium ${
+                isCurrent
+                  ? 'border-black/15 bg-white/80 text-slate-800'
+                  : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
               {shortcut}
             </span>
           )}
         </div>
 
         <div className="mt-1 flex items-baseline justify-between gap-2 w-full leading-snug">
-          <span className={`truncate text-[12px] ${isCurrent ? 'font-semibold text-ink' : 'font-medium text-slate-800 group-hover:text-black'}`}>
+          <span
+            className={`truncate text-[12px] ${
+              isCurrent ? 'font-semibold' : 'font-medium text-slate-800 group-hover:text-black'
+            }`}
+            style={isCurrent ? { color: text } : undefined}
+          >
             {formatted}
           </span>
           {count > 0 && (
-            <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-slate-500">
+            <span
+              className={`shrink-0 font-mono text-[10.5px] tabular-nums ${
+                isCurrent ? 'font-medium opacity-85' : 'text-slate-500'
+              }`}
+              style={isCurrent ? { color: text } : undefined}
+            >
               {count.toLocaleString()}
             </span>
           )}
@@ -183,10 +214,17 @@ function EntityCard({
           const cardRect = e.currentTarget.parentElement.getBoundingClientRect();
           onToggleDropdown(type, cardRect);
         }}
+        style={
+          isCurrent && !isOpen
+            ? { borderColor: `${border}55`, color: text }
+            : undefined
+        }
         className={`flex shrink-0 items-center justify-center border-l px-2.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
           isOpen
             ? 'border-slate-300 bg-slate-900 text-white'
-            : 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100 hover:text-slate-900'
+            : isCurrent
+              ? 'bg-white/45 hover:bg-white/75'
+              : 'border-slate-200 bg-slate-50/70 text-slate-500 hover:bg-slate-100 hover:text-slate-900'
         }`}
       >
         <ChevronDown
@@ -1280,7 +1318,7 @@ export default function EntityPaletteSidebar({
       ) : (
         <div
           data-testid="entity-grid-container"
-          className="scroll-slim flex-1 overflow-y-auto px-4 py-1.5"
+          className="scroll-slim flex-1 overflow-y-auto px-4 py-2"
         >
           {displayedEntities.length > 0 ? (
             <div>
