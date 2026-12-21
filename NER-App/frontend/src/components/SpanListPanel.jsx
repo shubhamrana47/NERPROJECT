@@ -46,6 +46,20 @@ function resolveInitialExpandedParent(label) {
   return null;
 }
 
+function resolveInitialExpandedGroups(span) {
+  if (!span?.label || !span?.subtype) return new Set();
+  const subs = getEntitySubtypes(span.label);
+  for (const sub of subs) {
+    if (Array.isArray(sub.children) && sub.children.length > 0) {
+      const hit = sub.children.some(
+        (c) => (c.fullName || `${sub.name} > ${c.name}`) === span.subtype || c.name === span.subtype
+      );
+      if (hit) return new Set([`${span.label}::${sub.name}`]);
+    }
+  }
+  return new Set();
+}
+
 /**
  * Hierarchical entity & subcategory picker for the left-side span list.
  * Renders as a viewport-safe fixed popover so it never clips inside the narrow
@@ -57,8 +71,23 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
   const [expandedParent, setExpandedParent] = useState(() =>
     resolveInitialExpandedParent(span.label)
   );
+  const [expandedGroups, setExpandedGroups] = useState(() =>
+    resolveInitialExpandedGroups(span)
+  );
   const popoverRef = useRef(null);
   const searchRef = useRef(null);
+
+  const toggleGroup = (groupKey) => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     searchRef.current?.focus();
@@ -98,12 +127,17 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
         formatted.toLowerCase().includes(trimmed) || type.toLowerCase().includes(trimmed);
 
       const matchingSubtypes = [];
+      const matchedGroupNames = new Set();
       let matchedLeaves = 0;
       for (const sub of allSubtypes) {
         if (Array.isArray(sub.children) && sub.children.length > 0) {
+          const groupNameMatches = sub.name.toLowerCase().includes(trimmed);
           const groupMatches =
-            sub.name.toLowerCase().includes(trimmed) ||
+            groupNameMatches ||
             (sub.description && sub.description.toLowerCase().includes(trimmed));
+          const childNameMatches = sub.children.some((c) =>
+            c.name.toLowerCase().includes(trimmed)
+          );
           const matchedChildren = groupMatches
             ? sub.children
             : sub.children.filter((c) => {
@@ -115,7 +149,15 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
                 );
               });
           if (matchedChildren.length > 0) {
-            matchingSubtypes.push({ ...sub, children: matchedChildren });
+            const shouldAutoExpand = !parentMatches || groupNameMatches || childNameMatches;
+            if (shouldAutoExpand) {
+              matchedGroupNames.add(sub.name);
+            }
+            matchingSubtypes.push({
+              ...sub,
+              children: matchedChildren,
+              forceExpandGroup: shouldAutoExpand,
+            });
             matchedLeaves += matchedChildren.length;
           }
         } else {
@@ -134,7 +176,11 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
       return {
         type,
         formatted,
-        subtypes: parentMatches ? allSubtypes : matchingSubtypes,
+        subtypes: parentMatches
+          ? allSubtypes.map((s) =>
+              matchedGroupNames.has(s.name) ? { ...s, forceExpandGroup: true } : s
+            )
+          : matchingSubtypes,
         leafCount: parentMatches ? totalLeaves : matchedLeaves,
         forceExpand: matchingSubtypes.length > 0,
       };
@@ -280,46 +326,72 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
                   <div className="bg-paper/45 pb-1 pl-5 pr-1.5 pt-0.5">
                     {subtypes.map((sub) => {
                       if (Array.isArray(sub.children) && sub.children.length > 0) {
+                        const groupKey = `${type}::${sub.name}`;
+                        const isGroupExpanded =
+                          Boolean(sub.forceExpandGroup) || expandedGroups.has(groupKey);
                         return (
                           <div key={sub.name} role="group" aria-label={sub.name} className="py-0.5">
-                            <div className="flex items-baseline justify-between gap-2 px-2 py-0.5">
-                              <span className="text-[10.5px] font-medium text-ink-soft">
+                            <button
+                              type="button"
+                              data-picker-group-expand={groupKey}
+                              aria-expanded={isGroupExpanded}
+                              aria-label={`${isGroupExpanded ? 'Hide' : 'Show'} ${formatSubtypeLabel(sub.name)} subtypes (${sub.children.length})`}
+                              title={sub.description}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleGroup(groupKey);
+                              }}
+                              className={`flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
+                                isGroupExpanded
+                                  ? 'bg-sheet/80 text-ink'
+                                  : 'text-ink-soft hover:bg-sheet hover:text-ink'
+                              }`}
+                            >
+                              <span className="min-w-0 flex-1 truncate text-[11.5px] font-medium leading-snug">
                                 {formatSubtypeLabel(sub.name)}
                               </span>
-                              <span className="font-mono text-[10px] tabular-nums text-ink-faint">
-                                {sub.children.length}
+                              <span className="inline-flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums text-ink-faint">
+                                <span>{sub.children.length}</span>
+                                <ChevronDown
+                                  className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${
+                                    isGroupExpanded ? 'rotate-180' : ''
+                                  }`}
+                                  aria-hidden="true"
+                                />
                               </span>
-                            </div>
-                            <div className="ml-2 border-l border-rule pl-1.5">
-                              {sub.children.map((child) => {
-                                const fullName = child.fullName || `${sub.name} > ${child.name}`;
-                                const isCurrentSub =
-                                  span.label === type && span.subtype === fullName;
-                                return (
-                                  <button
-                                    key={fullName}
-                                    type="button"
-                                    role="option"
-                                    aria-selected={isCurrentSub}
-                                    data-picker-subtype={`${type}::${fullName}`}
-                                    title={child.description}
-                                    onClick={() => onPick(type, fullName)}
-                                    className={`flex w-full items-start gap-1.5 rounded px-2 py-1 text-left text-[11.5px] leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
-                                      isCurrentSub
-                                        ? 'bg-sheet font-medium text-ink shadow-2xs ring-1 ring-rule'
-                                        : 'text-ink-soft hover:bg-sheet hover:text-ink'
-                                    }`}
-                                  >
-                                    <span className="min-w-0 flex-1 break-words">
-                                      {formatSubtypeLabel(child.name)}
-                                    </span>
-                                    {isCurrentSub && (
-                                      <Check className="h-3 w-3 shrink-0 text-ink" aria-hidden="true" />
-                                    )}
-                                  </button>
-                                );
-                              })}
-                            </div>
+                            </button>
+                            {isGroupExpanded && (
+                              <div className="ml-2 mt-0.5 border-l border-rule pl-1.5">
+                                {sub.children.map((child) => {
+                                  const fullName = child.fullName || `${sub.name} > ${child.name}`;
+                                  const isCurrentSub =
+                                    span.label === type && span.subtype === fullName;
+                                  return (
+                                    <button
+                                      key={fullName}
+                                      type="button"
+                                      role="option"
+                                      aria-selected={isCurrentSub}
+                                      data-picker-subtype={`${type}::${fullName}`}
+                                      title={child.description}
+                                      onClick={() => onPick(type, fullName)}
+                                      className={`flex w-full items-start gap-1.5 rounded px-2 py-1 text-left text-[11.5px] leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
+                                        isCurrentSub
+                                          ? 'bg-sheet font-medium text-ink shadow-2xs ring-1 ring-rule'
+                                          : 'text-ink-soft hover:bg-sheet hover:text-ink'
+                                      }`}
+                                    >
+                                      <span className="min-w-0 flex-1 break-words">
+                                        {formatSubtypeLabel(child.name)}
+                                      </span>
+                                      {isCurrentSub && (
+                                        <Check className="h-3 w-3 shrink-0 text-ink" aria-hidden="true" />
+                                      )}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         );
                       }

@@ -526,20 +526,47 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
     'Dropdown toggles exist only on the 9 hierarchical parents'
   );
 
-  // Open Weather dropdown and verify 3-level structure (WeatherCondition + Meteorological parameters group -> 6 leaves)
+  // Open Weather dropdown and verify Level-2 Meteorological parameters starts collapsed until dropdown arrow is clicked
   await globalThis.__act(async () => {
     palette.querySelector('[data-subtype-toggle="Weather"]').click();
   });
   const weatherDropdown = palette.querySelector('[data-testid="subtype-dropdown-Weather"]');
   assert.ok(weatherDropdown, 'Weather subcategory dropdown opens');
-  assert.ok(weatherDropdown.querySelector('[data-subtype-group="Meteorological parameters"]'), 'Level-1 group renders');
+  const metGroupToggle = weatherDropdown.querySelector('[data-subtype-group-toggle="Meteorological parameters"]');
+  assert.ok(metGroupToggle, 'Level-1 Meteorological parameters dropdown toggle renders');
+  assert.equal(metGroupToggle.getAttribute('aria-expanded'), 'false', 'Level-2 subtypes are collapsed by default');
+  assert.equal(
+    Boolean(weatherDropdown.querySelector('[data-subtype-option="Meteorological parameters > Rainfall"]')),
+    false,
+    'Level-2 subtypes stay hidden until dropdown arrow is clicked'
+  );
+  assert.ok(weatherDropdown.querySelector('[data-subtype-option="WeatherCondition"]'), 'WeatherCondition leaf renders');
+
+  // Click Meteorological parameters dropdown arrow to expand the 6 Level-2 leaves
+  await globalThis.__act(async () => {
+    metGroupToggle.click();
+  });
+  assert.equal(
+    weatherDropdown.querySelector('[data-subtype-group-toggle="Meteorological parameters"]').getAttribute('aria-expanded'),
+    'true',
+    'Level-2 group expands on click'
+  );
   for (const leaf of ['CloudCover', 'Humidity', 'Rainfall', 'Temp', 'WindDirection', 'WindSpeed']) {
     assert.ok(
       weatherDropdown.querySelector(`[data-subtype-option="Meteorological parameters > ${leaf}"]`),
-      `Level-2 leaf ${leaf} renders inside Weather dropdown`
+      `Level-2 leaf ${leaf} renders after clicking Meteorological parameters dropdown`
     );
   }
-  assert.ok(weatherDropdown.querySelector('[data-subtype-option="WeatherCondition"]'), 'WeatherCondition leaf renders');
+
+  // Click again to collapse cleanly
+  await globalThis.__act(async () => {
+    weatherDropdown.querySelector('[data-subtype-group-toggle="Meteorological parameters"]').click();
+  });
+  assert.equal(
+    Boolean(weatherDropdown.querySelector('[data-subtype-option="Meteorological parameters > Rainfall"]')),
+    false,
+    'Level-2 subtypes collapse again on second click'
+  );
 
   // Close Weather dropdown and click "wheat" (Crop) in passage to test Attributes panel
   const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
@@ -593,11 +620,49 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
   });
   const picker = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
   assert.ok(picker, 'LabelPicker opens');
+
+  // Searching "weather" keeps Meteorological parameters collapsed; searching "rain" auto-expands it
+  const pickerInputSetter = Object.getOwnPropertyDescriptor(
+    dom.window.HTMLInputElement.prototype,
+    'value'
+  ).set;
+  const pickerSearch = picker.querySelector('input[type="text"]');
+  await globalThis.__act(async () => {
+    pickerInputSetter.call(pickerSearch, 'weather');
+    pickerSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(
+    Boolean(picker.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Rainfall"]')),
+    false,
+    'Searching "weather" keeps Meteorological parameters collapsed'
+  );
+  await globalThis.__act(async () => {
+    pickerInputSetter.call(pickerSearch, 'rain');
+    pickerSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.ok(
+    picker.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Rainfall"]'),
+    'Searching "rain" auto-expands Meteorological parameters to reveal Rainfall'
+  );
+  await globalThis.__act(async () => {
+    pickerInputSetter.call(pickerSearch, '');
+    pickerSearch.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+
   await globalThis.__act(async () => {
     picker.querySelector('[data-picker-expand="Weather"]').click();
   });
+  // Level-2 Meteorological parameters starts collapsed in LabelPicker too until toggled
+  assert.equal(
+    Boolean(picker.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Rainfall"]')),
+    false,
+    'Level-2 options stay collapsed inside LabelPicker until Meteorological parameters dropdown is clicked'
+  );
+  await globalThis.__act(async () => {
+    picker.querySelector('[data-picker-group-expand="Weather::Meteorological parameters"]').click();
+  });
   const rainfallOpt = picker.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Rainfall"]');
-  assert.ok(rainfallOpt, 'Level-2 Rainfall option exists inside LabelPicker');
+  assert.ok(rainfallOpt, 'Level-2 Rainfall option appears after clicking Meteorological parameters toggle');
   await globalThis.__act(async () => {
     rainfallOpt.click();
   });

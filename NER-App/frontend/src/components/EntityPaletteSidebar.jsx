@@ -444,6 +444,7 @@ export default function EntityPaletteSidebar({
   const [hoveredSubtype, setHoveredSubtype] = useState(null);
   const [hoveredAttribute, setHoveredAttribute] = useState(null);
   const [openDropdown, setOpenDropdown] = useState(null);
+  const [openSubtypeGroup, setOpenSubtypeGroup] = useState(null);
   const [activeTab, setActiveTab] = useState('labels');
   const [typePickerOpen, setTypePickerOpen] = useState(false);
   const [typePickerRect, setTypePickerRect] = useState(null);
@@ -509,13 +510,20 @@ export default function EntityPaletteSidebar({
 
   // Close subcategory dropdown on outside click or resize
   useEffect(() => {
-    if (!openDropdown) return;
+    if (!openDropdown) {
+      setOpenSubtypeGroup(null);
+      return;
+    }
     const handlePointerDown = (e) => {
       if (dropdownRef.current?.contains(e.target)) return;
       if (e.target.closest?.('[data-subtype-toggle]')) return;
       setOpenDropdown(null);
+      setOpenSubtypeGroup(null);
     };
-    const handleResize = () => setOpenDropdown(null);
+    const handleResize = () => {
+      setOpenDropdown(null);
+      setOpenSubtypeGroup(null);
+    };
     document.addEventListener('mousedown', handlePointerDown);
     window.addEventListener('resize', handleResize);
     return () => {
@@ -595,11 +603,13 @@ export default function EntityPaletteSidebar({
   const handleToggleDropdown = (type, rect) => {
     setHoveredEntity(null);
     setHoveredSubtype(null);
+    setOpenSubtypeGroup(null);
     setOpenDropdown((prev) => (prev?.type === type ? null : { type, rect }));
   };
 
   const handlePick = (type, subtype = undefined) => {
     setOpenDropdown(null);
+    setOpenSubtypeGroup(null);
     setHoveredSubtype(null);
     setTypePickerOpen(false);
     const displayTag = subtype
@@ -683,16 +693,25 @@ export default function EntityPaletteSidebar({
     if (!openDropdown?.rect) return null;
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
-    const width = Math.min(310, Math.max(240, vw - 24));
-    const groupHeaderCount = openSubtypes.filter((s) => Array.isArray(s.children) && s.children.length > 0).length;
-    const estimatedHeight = Math.min(360, 40 + (openLeafCount + groupHeaderCount) * 34);
+    const width = Math.min(310, Math.max(248, vw - 24));
+    const visibleRowCount = openSubtypes.reduce((acc, sub) => {
+      if (Array.isArray(sub.children) && sub.children.length > 0) {
+        return acc + 1 + (openSubtypeGroup === sub.name ? sub.children.length : 0);
+      }
+      return acc + 1;
+    }, 0);
+    const estimatedHeight = Math.min(360, 44 + visibleRowCount * 34);
     const left = Math.max(12, Math.min(vw - width - 12, openDropdown.rect.left));
     const spaceBelow = vh - openDropdown.rect.bottom - 12;
     const openUpward = spaceBelow < estimatedHeight && openDropdown.rect.top > estimatedHeight;
+    const maxHeight = Math.min(
+      340,
+      Math.max(160, openUpward ? openDropdown.rect.top - 16 : vh - openDropdown.rect.bottom - 16)
+    );
     return openUpward
-      ? { left, top: openDropdown.rect.top - 4, transform: 'translateY(-100%)', width }
-      : { left, top: openDropdown.rect.bottom + 4, width };
-  }, [openDropdown, openSubtypes, openLeafCount]);
+      ? { left, top: openDropdown.rect.top - 4, transform: 'translateY(-100%)', width, maxHeight }
+      : { left, top: openDropdown.rect.bottom + 4, width, maxHeight };
+  }, [openDropdown, openSubtypes, openSubtypeGroup]);
 
   const renderCard = (type) => (
     <EntityCard
@@ -787,55 +806,105 @@ export default function EntityPaletteSidebar({
           <div className="divide-y divide-slate-100 py-0.5">
             {openSubtypes.map((sub) => {
               if (Array.isArray(sub.children) && sub.children.length > 0) {
+                const isGroupOpen = openSubtypeGroup === sub.name;
+                const groupListId = `subtype-group-list-${openDropdown.type}-${sub.name}`
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, '-');
                 return (
                   <div
                     key={sub.name}
                     role="group"
                     aria-label={sub.name}
                     data-subtype-group={sub.name}
-                    className="py-1"
+                    className={isGroupOpen ? 'bg-slate-50/60' : undefined}
                   >
-                    <div className="flex items-baseline justify-between gap-2 px-2.5 pb-1 pt-0.5">
-                      <span className="text-[11px] font-medium text-ink-soft">
+                    <button
+                      type="button"
+                      data-subtype-group-toggle={sub.name}
+                      aria-expanded={isGroupOpen}
+                      aria-controls={groupListId}
+                      aria-label={`${isGroupOpen ? 'Hide' : 'Show'} ${formatSubtypeLabel(sub.name)} subtypes (${sub.children.length})`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setHoveredSubtype(null);
+                        setOpenSubtypeGroup((prev) => (prev === sub.name ? null : sub.name));
+                      }}
+                      onMouseEnter={(e) =>
+                        setHoveredSubtype({
+                          parent: openDropdown.type,
+                          name: sub.name,
+                          desc: sub.description || '',
+                          rect: e.currentTarget.getBoundingClientRect(),
+                        })
+                      }
+                      onMouseLeave={() => setHoveredSubtype(null)}
+                      className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900 ${
+                        isGroupOpen
+                          ? 'bg-slate-100/80 text-slate-900'
+                          : 'text-slate-800 hover:bg-slate-50 hover:text-black'
+                      }`}
+                    >
+                      <span className="min-w-0 flex-1 truncate text-[12px] font-medium leading-snug">
                         {formatSubtypeLabel(sub.name)}
                       </span>
-                      <span className="font-mono text-[10px] tabular-nums text-ink-faint">
-                        {sub.children.length}
+                      <span
+                        className={`inline-flex shrink-0 items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10px] tabular-nums transition-colors ${
+                          isGroupOpen
+                            ? 'border-slate-800 bg-slate-900 text-white'
+                            : 'border-slate-200 bg-slate-50 text-slate-600'
+                        }`}
+                      >
+                        <span>{sub.children.length}</span>
+                        <ChevronDown
+                          className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${
+                            isGroupOpen ? 'rotate-180' : ''
+                          }`}
+                          aria-hidden="true"
+                        />
                       </span>
-                    </div>
-                    <div className="ml-3 border-l border-rule pl-1.5">
-                      {sub.children.map((child) => {
-                        const fullName = child.fullName || `${sub.name} > ${child.name}`;
-                        return (
-                          <button
-                            key={fullName}
-                            type="button"
-                            role="option"
-                            data-subtype-option={fullName}
-                            onClick={() => handlePick(openDropdown.type, fullName)}
-                            onMouseEnter={(e) =>
-                              setHoveredSubtype({
-                                parent: openDropdown.type,
-                                name: fullName,
-                                desc: child.description || '',
-                                rect: e.currentTarget.getBoundingClientRect(),
-                              })
-                            }
-                            onMouseLeave={() => setHoveredSubtype(null)}
-                            aria-label={
-                              child.description
-                                ? `${formatSubtypeLabel(fullName)}: ${child.description}`
-                                : formatSubtypeLabel(fullName)
-                            }
-                            className="flex w-full items-start rounded-r px-2 py-1 text-left text-[12px] font-medium leading-snug text-slate-800 transition-colors hover:bg-slate-50 hover:text-black focus-visible:bg-slate-100 focus-visible:outline-none"
-                          >
-                            <span className="min-w-0 flex-1 break-words">
-                              {formatSubtypeLabel(child.name)}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
+                    </button>
+
+                    {isGroupOpen && (
+                      <div
+                        id={groupListId}
+                        data-testid={`subtype-group-children-${sub.name}`}
+                        className="border-t border-slate-100 bg-slate-50/70 py-1 pl-3 pr-1.5"
+                      >
+                        <div className="border-l border-slate-300 pl-2">
+                          {sub.children.map((child) => {
+                            const fullName = child.fullName || `${sub.name} > ${child.name}`;
+                            return (
+                              <button
+                                key={fullName}
+                                type="button"
+                                role="option"
+                                data-subtype-option={fullName}
+                                onClick={() => handlePick(openDropdown.type, fullName)}
+                                onMouseEnter={(e) =>
+                                  setHoveredSubtype({
+                                    parent: openDropdown.type,
+                                    name: fullName,
+                                    desc: child.description || '',
+                                    rect: e.currentTarget.getBoundingClientRect(),
+                                  })
+                                }
+                                onMouseLeave={() => setHoveredSubtype(null)}
+                                aria-label={
+                                  child.description
+                                    ? `${formatSubtypeLabel(fullName)}: ${child.description}`
+                                    : formatSubtypeLabel(fullName)
+                                }
+                                className="flex w-full items-start rounded px-2 py-1 text-left text-[12px] font-medium leading-snug text-slate-800 transition-colors hover:bg-white hover:text-black focus-visible:bg-white focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
+                              >
+                                <span className="min-w-0 flex-1 break-words">
+                                  {formatSubtypeLabel(child.name)}
+                                </span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               }
@@ -860,7 +929,7 @@ export default function EntityPaletteSidebar({
                       ? `${formatSubtypeLabel(sub.name)}: ${sub.description}`
                       : formatSubtypeLabel(sub.name)
                   }
-                  className="flex w-full items-start px-2.5 py-1.5 text-left text-[12px] font-medium leading-snug text-slate-800 transition-colors hover:bg-slate-50 hover:text-black focus-visible:bg-slate-100 focus-visible:outline-none"
+                  className="flex w-full items-start px-2.5 py-1.5 text-left text-[12px] font-medium leading-snug text-slate-800 transition-colors hover:bg-slate-50 hover:text-black focus-visible:bg-slate-100 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-slate-900"
                 >
                   <span className="min-w-0 flex-1 break-words">{formatSubtypeLabel(sub.name)}</span>
                 </button>
