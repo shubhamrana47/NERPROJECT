@@ -580,29 +580,46 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
   );
 
   const updateEntity = useCallback((target, changes) => {
+    const computeNextMeta = (prev) => {
+      const nextLabel = changes.label || prev.label;
+      const hasLabelChange = Boolean(changes.label && changes.label !== prev.label);
+      const hasSubtypeChange =
+        'subtype' in changes && (changes.subtype || undefined) !== (prev.subtype || undefined);
+      const nextSubtype =
+        'subtype' in changes
+          ? changes.subtype || undefined
+          : hasLabelChange
+            ? undefined
+            : prev.subtype;
+      const shouldPrune = (hasLabelChange || hasSubtypeChange) && !('attributes' in changes);
+      const nextAttributes = shouldPrune
+        ? filterAttributesForEntity(nextLabel, prev.attributes, nextSubtype).attributes
+        : 'attributes' in changes
+          ? changes.attributes
+          : prev.attributes;
+      return { hasLabelChange, hasSubtypeChange, nextSubtype, nextAttributes };
+    };
+
     setWorking((prev) =>
       prev.map((e) => {
         if (!matchesEntity(e, target)) return e;
-        const hasLabelChange = Boolean(changes.label && changes.label !== e.label);
+        const { hasLabelChange, hasSubtypeChange, nextSubtype, nextAttributes } = computeNextMeta(e);
         const prevFirstPlace = e.originalLabel || e.label;
         const initialRunnerUp = e.originalRunnerUp !== undefined ? e.originalRunnerUp : e.runnerUp;
-        const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
-        const nextAttributes =
-          hasLabelChange && !('attributes' in changes)
-            ? filterAttributesForEntity(changes.label, e.attributes, nextSubtype).attributes
-            : 'attributes' in changes
-              ? changes.attributes
-              : e.attributes;
         return {
           ...e,
           status: 'edited',
           source: 'human',
           isManual: true,
           ...changes,
-          ...(hasLabelChange
+          ...(hasLabelChange || hasSubtypeChange
             ? {
                 subtype: nextSubtype,
                 attributes: nextAttributes,
+              }
+            : {}),
+          ...(hasLabelChange
+            ? {
                 originalLabel: prevFirstPlace,
                 originalRunnerUp: initialRunnerUp,
                 runnerUp: prevFirstPlace,
@@ -614,35 +631,25 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     );
     setFocusedSpan((prev) => {
       if (!prev || !matchesEntity(prev, target)) return prev;
-      const hasLabelChange = Boolean(changes.label && changes.label !== prev.label);
-      const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
-      const nextAttributes =
-        hasLabelChange && !('attributes' in changes)
-          ? filterAttributesForEntity(changes.label, prev.attributes, nextSubtype).attributes
-          : 'attributes' in changes
-            ? changes.attributes
-            : prev.attributes;
+      const { hasLabelChange, hasSubtypeChange, nextSubtype, nextAttributes } = computeNextMeta(prev);
       return {
         ...prev,
         ...changes,
-        ...(hasLabelChange ? { subtype: nextSubtype, attributes: nextAttributes } : {}),
+        ...(hasLabelChange || hasSubtypeChange
+          ? { subtype: nextSubtype, attributes: nextAttributes }
+          : {}),
       };
     });
     if (annotation?.setActiveEditingEntity) {
       annotation.setActiveEditingEntity((prev) => {
         if (!prev || !matchesEntity(prev, target)) return prev;
-        const hasLabelChange = Boolean(changes.label && changes.label !== prev.label);
-        const nextSubtype = hasLabelChange && !('subtype' in changes) ? undefined : changes.subtype;
-        const nextAttributes =
-          hasLabelChange && !('attributes' in changes)
-            ? filterAttributesForEntity(changes.label, prev.attributes, nextSubtype).attributes
-            : 'attributes' in changes
-              ? changes.attributes
-              : prev.attributes;
+        const { hasLabelChange, hasSubtypeChange, nextSubtype, nextAttributes } = computeNextMeta(prev);
         return {
           ...prev,
           ...changes,
-          ...(hasLabelChange ? { subtype: nextSubtype, attributes: nextAttributes } : {}),
+          ...(hasLabelChange || hasSubtypeChange
+            ? { subtype: nextSubtype, attributes: nextAttributes }
+            : {}),
         };
       });
     }
@@ -678,12 +685,14 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           }
           if (decision === 'relabelled') {
             const targetLabel = nextLabel || e.label;
-            const labelChanged = Boolean(nextLabel && nextLabel !== e.label);
+            const labelOrSubChanged =
+              Boolean(nextLabel && nextLabel !== e.label) ||
+              (nextSubtype || undefined) !== (e.subtype || undefined);
             return {
               ...e,
               label: targetLabel,
               subtype: nextSubtype || undefined,
-              attributes: labelChanged
+              attributes: labelOrSubChanged
                 ? filterAttributesForEntity(targetLabel, e.attributes, nextSubtype).attributes
                 : e.attributes,
               isManual: true,
@@ -726,12 +735,14 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         const prevFirstPlace = e.originalLabel || baseline?.label || e.label;
         const initialRunnerUp = e.originalRunnerUp !== undefined ? e.originalRunnerUp : (e.runnerUp || baseline?.runnerUp);
         const targetLabel = nextLabel || e.label;
-        const labelChanged = Boolean(nextLabel && nextLabel !== e.label);
+        const labelOrSubChanged =
+          Boolean(nextLabel && nextLabel !== e.label) ||
+          (nextSubtype || undefined) !== (e.subtype || undefined);
         return {
           ...e,
           label: targetLabel,
           subtype: nextSubtype || undefined,
-          attributes: labelChanged
+          attributes: labelOrSubChanged
             ? filterAttributesForEntity(targetLabel, e.attributes, nextSubtype).attributes
             : e.attributes,
           originalLabel: prevFirstPlace,
@@ -750,12 +761,14 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       if (!prev || !matchesEntity(prev, target)) return prev;
       if (decision === 'relabelled') {
         const targetLabel = nextLabel || prev.label;
-        const labelChanged = Boolean(nextLabel && nextLabel !== prev.label);
+        const labelOrSubChanged =
+          Boolean(nextLabel && nextLabel !== prev.label) ||
+          (nextSubtype || undefined) !== (prev.subtype || undefined);
         return {
           ...prev,
           label: targetLabel,
           subtype: nextSubtype || undefined,
-          attributes: labelChanged
+          attributes: labelOrSubChanged
             ? filterAttributesForEntity(targetLabel, prev.attributes, nextSubtype).attributes
             : prev.attributes,
           originalLabel: prev.originalLabel || prev.label,

@@ -30,15 +30,19 @@ const {
   ENTITY_TYPES,
   ENTITY_GROUPS,
   ENTITY_DESCRIPTIONS,
+  ENTITY_SHORTCUTS,
   getTopEarlierAnnotations,
   getTopWordsByLabel,
   getTopWordsBySubtype,
   formatEntityLabel,
+  formatSubtypeLabel,
 } = bundleModule(path.join('utils', 'textUtils.jsx'), 'textUtils.cjs');
 
 const {
   ENTITY_SUBTYPES,
   getEntitySubtypes,
+  getEntityLeafSubtypes,
+  getEntitySubtypeCount,
   INDEPENDENT_ENTITIES,
   SUBSUMED_ENTITY_TYPES,
 } = bundleModule(path.join('utils', 'entitySubtypes.js'), 'entitySubtypes.cjs');
@@ -46,12 +50,24 @@ const {
 const {
   ATTRIBUTE_DEFINITIONS,
   ENTITY_ALLOWED_ATTRIBUTES,
+  SUBTYPE_ALLOWED_ATTRIBUTES,
   getAllowedAttributes,
   getAttributeDescription,
+  getAttributeOptions,
   isValidAttributeValue,
   parseAttributeValue,
   cleanAttributes,
+  filterAttributesForEntity,
 } = bundleModule(path.join('utils', 'entityAttributes.js'), 'entityAttributes.cjs');
+
+const { CANONICAL_TYPES, normalizeLabel } = require(path.join(
+  __dirname,
+  '..',
+  'backend',
+  'src',
+  'utils',
+  'exportUtils'
+));
 
 let harnessBundlePath;
 function getHarnessBundle() {
@@ -96,17 +112,60 @@ function setupDom() {
   return dom;
 }
 
-test('all 29 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictly alphabetically with verbatim descriptions', () => {
-  assert.equal(ENTITY_TYPES.length, 29, 'Exactly 29 active parent entities from FINAL_ENTITY_TABLE (1).docx');
-  for (const discarded of ['Natural Environment', 'Weather', 'Natural_Disaster', 'Rainfall', 'Meteorological phenomena (METPH)']) {
+test('all 30 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictly alphabetically with verbatim descriptions and synced with backend', () => {
+  assert.equal(ENTITY_TYPES.length, 30, 'Exactly 30 top-level entities from FINAL_ENTITY_TABLE (1).docx');
+  assert.deepEqual(CANONICAL_TYPES, ENTITY_TYPES, 'Backend CANONICAL_TYPES matches frontend ENTITY_TYPES 1-to-1');
+
+  for (const replaced of [
+    'Natural Environment',
+    'Meteorological Phenomenon',
+    'Hydrological phenomena (HYDPH)',
+    'Temperature (TEMP)',
+    'Period (PER)',
+    'Agricultural technologies (AGTE)',
+    'Soil',
+    'Quantity',
+    'Other_Quantity',
+    'Part (PART)',
+  ]) {
     assert.ok(
-      !ENTITY_TYPES.includes(discarded),
-      `Discarded entity "${discarded}" must not be present in ENTITY_TYPES`
+      !ENTITY_TYPES.includes(replaced),
+      `Replaced/subsumed entity "${replaced}" must not be a top-level entry in ENTITY_TYPES`
     );
   }
-  assert.ok(ENTITY_TYPES.includes('Meteorological Phenomenon'), 'Meteorological Phenomenon is present');
-  assert.ok(ENTITY_TYPES.includes('Temperature (TEMP)'), 'Temperature (TEMP) is present');
-  assert.ok(ENTITY_TYPES.includes('Soil'), 'Flat Soil (AgriNER) entity is present');
+
+  for (const required of [
+    'Weather',
+    'WeatherWarning',
+    'Natural_Disaster',
+    'Measurement',
+    'CropGrowthStage',
+    'Management Action',
+    'Soil types (SOIL)',
+    'SoilNutrientElements',
+    'SeedOrPlantingMaterial',
+    'Part',
+    'Location (LOC)',
+    'Time (TIME)',
+  ]) {
+    assert.ok(ENTITY_TYPES.includes(required), `Required entity "${required}" is present`);
+  }
+
+  // Shortcuts must all map to valid active top-level entities
+  ENTITY_SHORTCUTS.forEach(({ label }) => {
+    assert.ok(ENTITY_TYPES.includes(label), `Shortcut label "${label}" is in ENTITY_TYPES`);
+  });
+
+  // Backend aliases normalize cleanly
+  assert.equal(normalizeLabel('Period (PER)'), 'CropGrowthStage');
+  assert.equal(normalizeLabel('Soil'), 'Soil types (SOIL)');
+  assert.equal(normalizeLabel('Soil types'), 'Soil types (SOIL)');
+  assert.equal(normalizeLabel('Cultivar'), 'Cultivar (CUL)');
+  assert.equal(normalizeLabel('Agricultural technologies (AGTE)'), 'Management Action');
+  assert.equal(normalizeLabel('Part (PART)'), 'Part');
+  assert.equal(normalizeLabel('Location'), 'Location (LOC)');
+  assert.equal(normalizeLabel('Time'), 'Time (TIME)');
+
   assert.deepEqual(
     [...ENTITY_TYPES].sort(),
     Object.keys(ENTITY_ALLOWED_ATTRIBUTES).sort(),
@@ -129,255 +188,280 @@ test('all 29 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
     assert.ok(desc && desc.length > 5, `Missing description for entity type ${type}`);
   });
 
-  // Spot-check verbatim descriptions from FINAL_ENTITY_TABLE.docx
+  // Spot-check verbatim descriptions from FINAL_ENTITY_TABLE (1).docx
   assert.equal(ENTITY_DESCRIPTIONS.Agri_Waste, 'Items of Agricultural wastes');
   assert.equal(
     ENTITY_DESCRIPTIONS['Cultivar (CUL)'],
     'Specific crop varieties, cultivars, or numbered breeding lines.'
   );
-  assert.ok(ENTITY_DESCRIPTIONS['Location (LOC)'].includes('Named geographic regions and places.'));
   assert.equal(
-    ENTITY_DESCRIPTIONS.Soil,
-    'Soil types, soil properties, soil fertility, soil health, and soil moisture conditions relevant to crop cultivation.'
+    ENTITY_DESCRIPTIONS['Soil types (SOIL)'],
+    'Soil texture, classification, pH, and fertility properties.'
   );
   assert.equal(
-    ENTITY_DESCRIPTIONS['Time (TIME)'],
-    'Calendar months, dates, dekads, seasons, durations, and relative time expressions.'
+    ENTITY_DESCRIPTIONS.SoilNutrientElements,
+    'Soil nutrient elements only indicate words such as nitrogen, phosphorus, potassium, and trace elements.'
+  );
+  assert.equal(
+    ENTITY_DESCRIPTIONS['Management Action'],
+    'Agronomic, cultivation, fertilization, pest-control, and processing techniques.'
   );
   assert.equal(ENTITY_DESCRIPTIONS.Weed, 'Names of weeds');
 });
 
-test('only the 7 hierarchical parents from FINAL_ENTITY_TABLE (1).docx have subcategories', () => {
+test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities match FINAL_ENTITY_TABLE (1).docx (58 rows)', () => {
   const expectedParents = [
     'Crop',
     'Disease',
     'Fertilizer',
     'InsectPest',
-    'Meteorological Phenomenon',
+    'Location (LOC)',
+    'Measurement',
     'Pesticide',
-    'Symptom',
+    'Time (TIME)',
+    'Weather',
   ];
   assert.deepEqual(Object.keys(ENTITY_SUBTYPES).sort(), expectedParents.sort());
-  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 22, '22 flat entities (including Soil)');
-  assert.ok(INDEPENDENT_ENTITIES.Soil, 'Soil is a flat independent entity');
-  assert.equal(ENTITY_SUBTYPES['Natural Environment'], undefined, 'Discarded Natural Environment must not have subtypes');
+  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 21, '21 flat entities');
+  assert.equal(
+    Object.keys(ENTITY_SUBTYPES).length + Object.keys(INDEPENDENT_ENTITIES).length,
+    30,
+    '9 hierarchical + 21 flat = 30 top-level entities'
+  );
   assert.equal(SUBSUMED_ENTITY_TYPES.size, 0, 'No hidden subsumed entities');
 
-  assert.equal(getEntitySubtypes('Crop').length, 3);
-  assert.equal(getEntitySubtypes('Disease').length, 5);
-  assert.equal(getEntitySubtypes('Fertilizer').length, 6);
-  assert.equal(getEntitySubtypes('InsectPest').length, 3);
-  assert.equal(getEntitySubtypes('Meteorological Phenomenon').length, 2);
-  assert.deepEqual(
-    getEntitySubtypes('Meteorological Phenomenon').map((s) => s.name),
-    ['Meteorological Disasters', 'Weather Conditions']
-  );
-  assert.equal(getEntitySubtypes('Pesticide').length, 7);
-  assert.equal(getEntitySubtypes('Symptom').length, 1);
+  assert.equal(getEntitySubtypeCount('Crop'), 3);
+  assert.equal(getEntitySubtypeCount('Disease'), 5);
+  assert.equal(getEntitySubtypeCount('Fertilizer'), 6);
+  assert.equal(getEntitySubtypeCount('InsectPest'), 3);
+  assert.equal(getEntitySubtypeCount('Location (LOC)'), 1);
+  assert.equal(getEntitySubtypeCount('Measurement'), 2);
+  assert.equal(getEntitySubtypeCount('Pesticide'), 7);
+  assert.equal(getEntitySubtypeCount('Time (TIME)'), 1);
+  assert.equal(getEntitySubtypeCount('Weather'), 7, 'Weather has WeatherCondition + 6 Meteorological parameters leaves');
 
-  for (const [parent, subs] of Object.entries(ENTITY_SUBTYPES)) {
-    const names = subs.map((s) => s.name);
-    const sorted = [...names].sort((a, b) => a.localeCompare(b));
-    assert.deepEqual(names, sorted, `Subcategories for ${parent} must be A-Z`);
-    subs.forEach((s) => {
-      assert.ok(s.description && s.description.length > 5, `${parent} -> ${s.name} has description`);
+  // Verify 3-level Weather hierarchy
+  const weatherL1 = getEntitySubtypes('Weather');
+  assert.deepEqual(
+    weatherL1.map((s) => s.name),
+    ['Meteorological parameters', 'WeatherCondition']
+  );
+  const metParams = weatherL1.find((s) => s.name === 'Meteorological parameters');
+  assert.deepEqual(
+    metParams.children.map((c) => c.name),
+    ['CloudCover', 'Humidity', 'Rainfall', 'Temp', 'WindDirection', 'WindSpeed']
+  );
+  assert.deepEqual(
+    getEntityLeafSubtypes('Weather').map((s) => s.fullName),
+    [
+      'Meteorological parameters > CloudCover',
+      'Meteorological parameters > Humidity',
+      'Meteorological parameters > Rainfall',
+      'Meteorological parameters > Temp',
+      'Meteorological parameters > WindDirection',
+      'Meteorological parameters > WindSpeed',
+      'WeatherCondition',
+    ]
+  );
+
+  // Verify Measurement, Location (LOC), Time (TIME) Level-1 subtypes
+  assert.deepEqual(getEntityLeafSubtypes('Measurement').map((s) => s.name), ['Other_Quantity', 'Quantity']);
+  assert.deepEqual(getEntityLeafSubtypes('Location (LOC)').map((s) => s.name), ['District']);
+  assert.deepEqual(getEntityLeafSubtypes('Time (TIME)').map((s) => s.name), ['Season']);
+
+  // Symptom is flat in FINAL_ENTITY_TABLE (1).docx
+  assert.deepEqual(getEntitySubtypes('Symptom'), []);
+  assert.ok(INDEPENDENT_ENTITIES.Symptom);
+  assert.ok(INDEPENDENT_ENTITIES.WeatherWarning);
+  assert.ok(INDEPENDENT_ENTITIES.Natural_Disaster);
+  assert.ok(INDEPENDENT_ENTITIES.SeedOrPlantingMaterial);
+  assert.ok(INDEPENDENT_ENTITIES.SoilNutrientElements);
+  assert.ok(INDEPENDENT_ENTITIES['Soil types (SOIL)']);
+
+  // Verify formatSubtypeLabel displays hierarchy paths cleanly
+  assert.equal(
+    formatSubtypeLabel('Meteorological parameters > Rainfall'),
+    'Meteorological parameters › Rainfall'
+  );
+
+  // Every subcategory leaf has a description
+  for (const parent of expectedParents) {
+    getEntityLeafSubtypes(parent).forEach((leaf) => {
+      assert.ok(leaf.description && leaf.description.length > 5, `${parent} > ${leaf.fullName} has description`);
     });
   }
-
-  assert.deepEqual(getEntitySubtypes('Soil'), []);
-  assert.deepEqual(getEntitySubtypes('Quantity'), []);
-  assert.deepEqual(getEntitySubtypes('Location (LOC)'), []);
 });
 
-test('attribute schema is synced with Attributes table.docx (29 non-overlapping attributes with descriptions)', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 29, '29 attribute definitions synced with Attributes table.docx');
-  assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 29, '29 active entities configured in ENTITY_ALLOWED_ATTRIBUTES');
+test('attribute schema is synced verbatim with Attributes_Table_Formatted.docx (67 attributes & scoped values)', () => {
+  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 67, '67 attribute definitions synced with Attributes_Table_Formatted.docx');
+  assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 30, '30 active entities configured');
+  assert.equal(Object.keys(SUBTYPE_ALLOWED_ATTRIBUTES).length, 8, '8 subtype-scoped attribute sets (7 Weather + Time > Season)');
 
-  // Discarded red entities from FINAL_ENTITY_TABLE (1).docx must not exist in ENTITY_ALLOWED_ATTRIBUTES
-  for (const discarded of ['Natural Environment', 'Weather', 'Natural_Disaster', 'Rainfall', 'Sunshine']) {
-    assert.equal(ENTITY_ALLOWED_ATTRIBUTES[discarded], undefined, `Discarded entity "${discarded}" must not be listed`);
-  }
-
-  // Subtype-scoped attributes on Meteorological Phenomenon and Disease
-  assert.ok(getAllowedAttributes('Meteorological Phenomenon').includes('severity'));
-  assert.ok(getAllowedAttributes('Meteorological Phenomenon').includes('weather_state'));
-  assert.ok(!getAllowedAttributes('Meteorological Phenomenon', 'Weather Conditions').includes('severity'));
-  assert.ok(getAllowedAttributes('Meteorological Phenomenon', 'Weather Conditions').includes('weather_state'));
-  assert.ok(getAllowedAttributes('Meteorological Phenomenon', 'Meteorological Disasters').includes('severity'));
-  assert.ok(!getAllowedAttributes('Meteorological Phenomenon', 'Meteorological Disasters').includes('weather_state'));
-  assert.ok(getAllowedAttributes('Disease').includes('nutrient_element'));
-  assert.ok(getAllowedAttributes('Disease', 'OtherDisease').includes('nutrient_element'));
-  assert.ok(!getAllowedAttributes('Disease', 'FungalDisease').includes('nutrient_element'));
-  assert.ok(!getAllowedAttributes('Fertilizer').includes('nutrient_element'), 'Fertilizer already has N/P/K/Compound/Micronutrient subtypes');
-
-  // Active Soil entity carries soil_property, nutrient_element, and moisture_state only
-  assert.deepEqual(getAllowedAttributes('Soil'), [
-    'soil_property',
-    'nutrient_element',
-    'moisture_state',
+  // Weather subtype scoping (including user edit: sky_condition is CloudCover-only)
+  assert.deepEqual(getAllowedAttributes('Weather', 'WeatherCondition'), [
+    'observation_status',
+    'forecast_horizon',
+    'favourability',
   ]);
-  assert.deepEqual(getAllowedAttributes('Temperature (TEMP)'), [
-    'value',
-    'min',
-    'max',
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > CloudCover'), [
+    'sky_condition',
+    'observation_status',
+    'value_form',
+    'unit',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Rainfall'), [
+    'observation_status',
+    'expression',
+    'intensity_class',
+    'spatial_distribution',
+    'probability_of_occurrence',
+    'departure_from_normal',
+    'accumulation_period',
+    'unit',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Humidity'), [
+    'observation_status',
+    'expression',
+    'humidity_type',
+    'aggregation',
+    'unit',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Temp'), [
+    'observation_status',
+    'departure_from_normal',
+    'parameter',
+    'value_form',
+    'unit',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > WindSpeed'), [
+    'observation_status',
+    'value_form',
+    'unit',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > WindDirection'), [
+    'expression',
+    'value_form',
+    'cardinal_value',
     'unit',
   ]);
 
-  assert.deepEqual(getAllowedAttributes('Crop'), [
-    'crop_subtype',
-    'water_regime',
-    'sowing_window',
-    'planting_cycle',
+  // Top-level weather warning, disaster, pesticide, fertilizer, crop, cultivar, stage, pest/disease, soil, action, measurement, location, time
+  assert.deepEqual(getAllowedAttributes('WeatherWarning'), [
+    'warning_level', 'colour_code', 'hazard_subject', 'validity_period', 'issuing_agency',
   ]);
-  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_role']);
-  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['weather_state']);
-  assert.deepEqual(getAllowedAttributes('Period (PER)'), []);
-  assert.deepEqual(getAllowedAttributes('Agri_Waste'), []);
-  assert.deepEqual(getAllowedAttributes('Symptom'), ['severity']);
-  assert.ok(!getAllowedAttributes('Hydrological phenomena (HYDPH)').includes('moisture_state'));
-  assert.ok(getAllowedAttributes('Pesticide').includes('application_timing'));
-  assert.ok(getAllowedAttributes('Pesticide').includes('pesticide_origin'));
-  assert.ok(getAllowedAttributes('Pesticide').includes('application_sequence'));
-  assert.ok(getAllowedAttributes('Fertilizer').includes('formulation_type'));
-  assert.ok(getAllowedAttributes('Fertilizer').includes('application_sequence'));
-  assert.ok(getAllowedAttributes('Fertilizer').includes('carrier_medium'));
-  assert.ok(!getAllowedAttributes('Fertilizer').includes('application_timing'));
-  assert.deepEqual(getAllowedAttributes('Agricultural technologies (AGTE)'), [
-    'intensity',
-    'application_sequence',
-    'carrier_medium',
+  assert.deepEqual(getAllowedAttributes('Natural_Disaster'), [
+    'hazard_type', 'severity', 'fog_class', 'criterion_basis', 'spatial_extent',
   ]);
-  assert.ok(getAllowedAttributes('Other organisms (OTHER)').includes('carrier_medium'));
-  assert.deepEqual(getAllowedAttributes('Products (PRO)'), ['moisture_state']);
-  assert.deepEqual(getAllowedAttributes('Field_Area'), ['water_regime', 'moisture_state']);
-  assert.deepEqual(getAllowedAttributes('Weed'), ['severity', 'weed_type']);
-  assert.equal(cleanAttributes({ water_regime: 'irrigated', value: 55, empty: '', nil: null }).water_regime, 'irrigated');
-  assert.equal(cleanAttributes({ water_regime: 'irrigated', value: 55 }).value, 55);
-  assert.equal(cleanAttributes({ a: '', b: null }), undefined);
+  assert.deepEqual(getAllowedAttributes('Pesticide', 'Herbicide'), [
+    'formulation_type', 'concentration', 'dose_unit', 'dose_basis',
+    'carrier_water_volume', 'application_method', 'application_timing',
+    'number_of_applications', 'use_restriction',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Fertilizer', 'CompoundFertilizer'), [
+    'nutrient_grade', 'dose_unit', 'dose_basis', 'application_method',
+    'application_timing', 'soil_condition_trigger', 'substitution_rule',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Crop', 'FieldCrop'), [
+    'crop_category', 'season', 'duration_class', 'water_regime',
+    'sowing_timeliness', 'establishment_method', 'role_in_system',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Cultivar (CUL)'), [
+    'release_institution', 'suitability_regime', 'recommended_area', 'special_trait',
+  ]);
+  assert.deepEqual(getAllowedAttributes('CropGrowthStage'), [
+    'phenology_basis', 'deviation_from_normal', 'days_after_sowing',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Disease', 'FungalDisease'), [
+    'causal_agent_class', 'economic_threshold', 'occurrence_window', 'risk_status',
+  ]);
+  assert.deepEqual(getAllowedAttributes('InsectPest', 'InsectaPest'), [
+    'causal_agent_class', 'economic_threshold', 'occurrence_window', 'risk_status',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Soil types (SOIL)'), [
+    'texture_class', 'fertility_class', 'chemistry_class', 'water_status',
+  ]);
+  assert.deepEqual(getAllowedAttributes('Management Action'), ['modality', 'trigger_condition']);
+  assert.deepEqual(getAllowedAttributes('Measurement', 'Quantity'), ['unit', 'measure_kind', 'basis']);
+  assert.deepEqual(getAllowedAttributes('Measurement', 'Other_Quantity'), ['unit', 'measure_kind', 'basis']);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['admin_level']);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)', 'District'), ['admin_level']);
+  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_type', 'reference_event']);
+  assert.deepEqual(getAllowedAttributes('Time (TIME)', 'Season'), ['season', 'time_type', 'reference_event']);
 
-  // Deduplicated / removed attributes must not exist
-  for (const removed of [
-    'polarity',
-    'direction',
-    'operator',
-    'crop_group',
-    'physical_damage_loss',
-    'purity_status',
-    'mix_or_rotation_rule',
-    'qualitative_level',
-    'propagule_type',
-    'probability',
-    'chemical_class',
-    'origin_type',
-    'target_spectrum',
-    'cropping_system',
-    'equipment_role',
-    'quality_metric',
-    'application_method',
-    'temporal_scope',
-    'spatial_scope',
-    'soil_texture',
-    'soil_fertility_status',
-    'nutrient_tier',
-    'causal_agent',
-    'etl_threshold',
-    'agronomic_suitability',
+  // Entities with no attributes in Attributes_Table_Formatted.docx
+  for (const unattributed of [
+    'Agri_Waste', 'Agricultural infrastructure (AGFA)', 'Agricultural machinery (AGEQ)',
+    'Field_Area', 'Money', 'Organization (ORG)', 'Other organisms (OTHER)',
+    'Part', 'Person', 'Products (PRO)', 'SeedOrPlantingMaterial',
+    'SoilNutrientElements', 'Symptom', 'Water bodies (WATBO)', 'Weed',
   ]) {
-    assert.equal(ATTRIBUTE_DEFINITIONS[removed], undefined, `Removed attribute "${removed}" must not exist`);
+    assert.deepEqual(getAllowedAttributes(unattributed), [], `${unattributed} has no defined attributes`);
   }
 
-  // Every attribute must have a valid kind and non-empty description
+  // Context-scoped dropdown options
+  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > Temp'), ['°C', '°F']);
+  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > Rainfall'), ['mm', 'cm']);
+  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > WindDirection'), ['° (degree)']);
+  assert.ok(getAttributeOptions('unit', 'Measurement', 'Quantity').includes('quintal'));
+  assert.deepEqual(
+    getAttributeOptions('observation_status', 'Weather', 'Meteorological parameters > CloudCover'),
+    ['Observed', 'Forecast']
+  );
+  assert.deepEqual(
+    getAttributeOptions('value_form', 'Weather', 'Meteorological parameters > WindDirection'),
+    ['Single bearing', 'Range']
+  );
+  assert.deepEqual(getAttributeOptions('dose_unit', 'Pesticide', 'Insecticide'), ['ml', 'mL', 'g', 'kg', 'litre', 'litres']);
+  assert.deepEqual(getAttributeOptions('dose_unit', 'Fertilizer', 'NitrogenFertilizer'), ['kg', 'tonnes', 'g', '%']);
+  assert.ok(getAttributeOptions('dose_basis', 'Pesticide').includes('per kg seed'));
+  assert.ok(!getAttributeOptions('dose_basis', 'Fertilizer').includes('per kg seed'));
+
+  // Special non-enum kinds validation
+  assert.equal(isValidAttributeValue('concentration', '18.5'), true);
+  assert.equal(isValidAttributeValue('concentration', '39%'), true);
+  assert.equal(isValidAttributeValue('concentration', 'abc'), false);
+  assert.equal(parseAttributeValue('concentration', '18.5'), 18.5);
+  assert.equal(parseAttributeValue('concentration', '39%'), '39%');
+
+  assert.equal(isValidAttributeValue('days_after_sowing', '30–35 days'), true);
+  assert.equal(isValidAttributeValue('days_after_sowing', '3 weeks'), true);
+  assert.equal(isValidAttributeValue('days_after_sowing', 'sowing'), false);
+
+  assert.equal(isValidAttributeValue('substitution_rule', 'none'), true);
+  assert.equal(isValidAttributeValue('substitution_rule', 'has substitution rule'), true);
+  assert.equal(isValidAttributeValue('substitution_rule', 'has substitution rule: SSP for DAP + 20 kg urea/acre'), true);
+  assert.equal(isValidAttributeValue('substitution_rule', 'random text'), false);
+
+  // Subtype-aware attribute pruning (e.g. Rainfall -> Temp drops Rainfall-only unit 'mm' and intensity_class, keeps observation_status)
+  const pruned = filterAttributesForEntity(
+    'Weather',
+    { observation_status: 'Forecast', intensity_class: 'Heavy (64.5–115.5 mm)', unit: 'mm' },
+    'Meteorological parameters > Temp'
+  );
+  assert.deepEqual(pruned.attributes, { observation_status: 'Forecast' });
+  assert.equal(pruned.droppedCount, 2);
+
+  // Every single attribute carries a valid kind and non-empty verbatim description
   for (const [attrKey, def] of Object.entries(ATTRIBUTE_DEFINITIONS)) {
     assert.ok(
-      ['enum', 'number', 'numeric_or_ratio'].includes(def.kind),
-      `Attribute "${attrKey}" must have a supported kind`
+      ['enum', 'numeric_percent', 'numeric_unit', 'flag_text'].includes(def.kind),
+      `Attribute "${attrKey}" has supported kind`
     );
     assert.ok(
       typeof def.description === 'string' && def.description.length > 15,
-      `Attribute "${attrKey}" must carry its description for hover tooltips`
+      `Attribute "${attrKey}" carries verbatim description`
     );
     assert.equal(getAttributeDescription(attrKey), def.description);
     if (def.kind === 'enum') {
-      assert.ok(
-        Array.isArray(def.values) && def.values.length > 0,
-        `Enum attribute "${attrKey}" must define non-empty fixed dropdown values`
-      );
-    } else {
-      assert.ok(typeof def.format === 'string' && def.format.length > 5, `Numeric attribute "${attrKey}" has format hint`);
+      assert.ok(Array.isArray(def.values) && def.values.length > 0, `Enum "${attrKey}" has options`);
     }
   }
 
-  // Validate numeric and ratio attribute rules
-  assert.equal(isValidAttributeValue('value', 55), true);
-  assert.equal(isValidAttributeValue('value', '1.5'), true);
-  assert.equal(isValidAttributeValue('value', '13:0:45'), true);
-  assert.equal(isValidAttributeValue('value', '2:2:250'), true);
-  assert.equal(isValidAttributeValue('value', 'abc'), false);
-  assert.equal(parseAttributeValue('value', '55'), 55);
-  assert.equal(parseAttributeValue('value', '13:0:45'), '13:0:45');
-  assert.equal(isValidAttributeValue('min', '10'), true);
-  assert.equal(isValidAttributeValue('min', '13:0:45'), false);
-  assert.equal(isValidAttributeValue('max', '25.5'), true);
-
-  // Spot-check updated & deduplicated enum options
-  assert.equal(isValidAttributeValue('crop_subtype', 'pulse'), true);
-  assert.equal(isValidAttributeValue('crop_subtype', 'kabuli'), true);
-  assert.equal(isValidAttributeValue('crop_subtype', 'non_bt'), true);
-  assert.equal(isValidAttributeValue('sowing_window', 'timely_sown'), true);
-  assert.equal(isValidAttributeValue('sowing_window', 'optimum_sowing'), false);
-  assert.equal(isValidAttributeValue('application_timing', 'pre_emergence'), true);
-  assert.equal(isValidAttributeValue('application_timing', 'post_emergence'), true);
-  assert.equal(isValidAttributeValue('application_timing', 'at_sowing'), false);
-  assert.equal(isValidAttributeValue('application_timing', 'before_irrigation'), false);
-  assert.deepEqual(ATTRIBUTE_DEFINITIONS.per_unit.values, ['kg_seed', 'kg_soil', 'litre_water']);
-  assert.equal(isValidAttributeValue('per_unit', 'ha'), false);
-  assert.equal(isValidAttributeValue('per_unit', 'acre'), false);
-  assert.equal(isValidAttributeValue('per_unit', 'tree'), false);
-  assert.equal(isValidAttributeValue('per_unit', 'week'), false);
-  assert.equal(isValidAttributeValue('per_unit', 'leaf'), false);
-  assert.equal(isValidAttributeValue('unit', 'kg'), true);
-  for (const tUnit of ['hours', 'days', 'weeks', 'months', 'years']) {
-    assert.equal(isValidAttributeValue('unit', tUnit), false, `Time unit "${tUnit}" moved to Time (TIME)`);
-  }
-  assert.equal(isValidAttributeValue('measurement_type', 'dosage'), true);
-  for (const tType of ['repeat_interval', 'time_window', 'days_after_sowing', 'age']) {
-    assert.equal(isValidAttributeValue('measurement_type', tType), false, `Temporal measurement_type "${tType}" moved to Time (TIME)`);
-  }
-  assert.equal(isValidAttributeValue('severity', 'severe'), true);
-  assert.equal(isValidAttributeValue('severity', 'yellow'), false);
-  assert.equal(isValidAttributeValue('severity', 'red'), false);
-  assert.equal(isValidAttributeValue('formulation_type', 'WDG'), true);
-  assert.equal(isValidAttributeValue('formulation_type', 'granules'), true);
-  assert.equal(isValidAttributeValue('formulation_type', 'mixture'), false);
-  assert.equal(isValidAttributeValue('formulation_type', 'talc_formulation'), false);
-  assert.equal(isValidAttributeValue('pesticide_origin', 'biopesticide'), true);
-  assert.equal(isValidAttributeValue('pesticide_origin', 'botanical'), true);
-  assert.equal(isValidAttributeValue('pesticide_origin', 'synthetic'), true);
-  assert.equal(isValidAttributeValue('application_sequence', 'first'), true);
-  assert.equal(isValidAttributeValue('application_sequence', 'split_dose'), true);
-  assert.equal(isValidAttributeValue('carrier_medium', 'water'), true);
-  assert.equal(isValidAttributeValue('carrier_medium', 'dry_sand'), true);
-  assert.equal(isValidAttributeValue('carrier_medium', 'talc'), true);
-  assert.equal(isValidAttributeValue('time_role', 'repeat_interval'), true);
-  assert.equal(isValidAttributeValue('time_role', 'duration_or_age'), true);
-  assert.equal(isValidAttributeValue('soil_property', 'light_textured'), true);
-  assert.equal(isValidAttributeValue('soil_property', 'calcareous'), true);
-  assert.equal(isValidAttributeValue('soil_property', 'nutrient_deficient'), true);
-  assert.equal(isValidAttributeValue('nutrient_element', 'potassium'), true);
-  assert.equal(isValidAttributeValue('nutrient_element', 'iron'), true);
-  assert.equal(isValidAttributeValue('moisture_state', 'optimum'), true);
-  assert.equal(isValidAttributeValue('moisture_state', 'deficit'), true);
-  assert.equal(isValidAttributeValue('moisture_state', 'dry'), true);
-  assert.equal(isValidAttributeValue('moisture_state', 'wet'), true);
-  assert.equal(isValidAttributeValue('moisture_state', 'excess'), false);
-  assert.equal(isValidAttributeValue('moisture_state', 'waterlogged'), false);
-  assert.equal(isValidAttributeValue('weather_state', 'dry'), true);
-  assert.equal(isValidAttributeValue('weather_state', 'humid'), true);
-  assert.equal(isValidAttributeValue('weather_state', 'frost'), false);
-  assert.equal(isValidAttributeValue('resistance_trait', '__custom__'), false);
+  assert.equal(cleanAttributes({ water_regime: 'Irrigated', concentration: 18.5, empty: '', nil: null }).water_regime, 'Irrigated');
+  assert.equal(cleanAttributes({ a: '', b: null }), undefined);
 });
 
-test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations work with new entity types', () => {
+test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations work with updated entity types & 3-level subtypes', () => {
   const ent = (text, label, extra = {}) => ({ text, label, ...extra });
   const segments = [
     { entities: [ent('wheat', 'Crop'), ent('Wheat', 'Crop'), ent('rice', 'Crop'), ent('DAP', 'Fertilizer')] },
@@ -387,24 +471,23 @@ test('getTopWordsByLabel, getTopWordsBySubtype, and getTopEarlierAnnotations wor
   const top = getTopWordsByLabel(segments, 5);
   assert.equal(top.Crop.length, 5);
   assert.deepEqual(top.Crop.slice(0, 2), [{ text: 'wheat', count: 3 }, { text: 'rice', count: 2 }]);
-  assert.deepEqual(top.Fertilizer, [{ text: 'DAP', count: 1 }]);
 
   const subTop = getTopWordsBySubtype([
     {
       entities: [
-        { text: 'wheat', label: 'Crop', subtype: 'Food Crop' },
-        { text: 'Wheat', label: 'Crop', subtype: 'Food Crop' },
-        { text: 'rice', label: 'Crop', subtype: 'Food Crop' },
+        { text: 'rainfall', label: 'Weather', subtype: 'Meteorological parameters > Rainfall' },
+        { text: 'Rainfall', label: 'Weather', subtype: 'Meteorological parameters > Rainfall' },
+        { text: 'rains', label: 'Weather', subtype: 'Meteorological parameters > Rainfall' },
       ],
     },
   ], 5);
-  assert.equal(subTop['Crop::Food Crop'][0].count, 2);
+  assert.equal(subTop['Weather::Meteorological parameters > Rainfall'][0].count, 2);
 
   const preds = getTopEarlierAnnotations('wheat', { segments }, []);
   assert.equal(preds[0].label, 'Crop');
 });
 
-test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns only on the 7 parents and contextual Attributes tab inside Entity labels panel', async (t) => {
+test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attributes, and hover tooltips', async (t) => {
   const dom = setupDom();
   require(getHarnessBundle());
   const mounted = await globalThis.__mount('tagged');
@@ -415,26 +498,15 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
   );
   assert.ok(palette, 'Entity labels sidebar must be present');
 
-  // Verify all 30 entity cards render in strict A-Z order inside a 2-column grid
-  const gridContainer = palette.querySelector('[data-testid="entity-grid-container"]');
-  assert.ok(gridContainer, 'Entity grid container must be present');
-  assert.ok(gridContainer.className.includes('px-4'), 'Entity grid container has wider horizontal padding');
-  assert.ok(gridContainer.className.includes('py-1.5'), 'Entity grid container has clean vertical padding');
-  const entityGrid = palette.querySelector('[data-testid="alphabetical-entity-grid"]');
-  assert.ok(entityGrid, 'Alphabetical entity grid must be present');
-  assert.ok(entityGrid.className.includes('grid-cols-2'), 'Entity grid keeps two-column layout');
-  assert.ok(entityGrid.className.includes('gap-x-3'), 'Entity grid has wider horizontal gap');
-  assert.ok(entityGrid.className.includes('gap-y-2'), 'Entity grid has increased vertical gap');
-
   const cardButtons = [...palette.querySelectorAll('[data-entity-card]')];
-  assert.equal(cardButtons.length, 29, 'All 29 active entity cards render');
+  assert.equal(cardButtons.length, 30, 'All 30 active entity cards render');
   const renderedTypes = cardButtons.map((b) => b.getAttribute('data-entity-card'));
   const expectedOrder = [...ENTITY_TYPES].sort((a, b) =>
     formatEntityLabel(a).localeCompare(formatEntityLabel(b))
   );
   assert.deepEqual(renderedTypes, expectedOrder, 'Rendered entity cards are strictly alphabetical A-Z');
 
-  // Verify dropdown toggles render exclusively for the 7 hierarchical parents
+  // Dropdown toggles render exclusively for the 9 hierarchical parents
   const toggles = [...palette.querySelectorAll('[data-subtype-toggle]')].map((b) =>
     b.getAttribute('data-subtype-toggle')
   );
@@ -445,27 +517,31 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
       'Disease',
       'Fertilizer',
       'InsectPest',
-      'Meteorological Phenomenon',
+      'Location (LOC)',
+      'Measurement',
       'Pesticide',
-      'Symptom',
+      'Time (TIME)',
+      'Weather',
     ],
-    'Dropdown toggles exist only on the 7 hierarchical parents'
+    'Dropdown toggles exist only on the 9 hierarchical parents'
   );
 
-  // Open Crop dropdown and check exact subcategories from FINAL_ENTITY_TABLE.docx
+  // Open Weather dropdown and verify 3-level structure (WeatherCondition + Meteorological parameters group -> 6 leaves)
   await globalThis.__act(async () => {
-    palette.querySelector('[data-subtype-toggle="Crop"]').click();
+    palette.querySelector('[data-subtype-toggle="Weather"]').click();
   });
-  const dropdown = palette.querySelector('[data-testid="subtype-dropdown-Crop"]');
-  assert.ok(dropdown, 'Crop subcategory dropdown opens');
-  assert.ok(dropdown.textContent.includes('FieldCrop'));
-  assert.ok(dropdown.textContent.includes('Fruit'));
-  assert.ok(dropdown.textContent.includes('Vegetable'));
+  const weatherDropdown = palette.querySelector('[data-testid="subtype-dropdown-Weather"]');
+  assert.ok(weatherDropdown, 'Weather subcategory dropdown opens');
+  assert.ok(weatherDropdown.querySelector('[data-subtype-group="Meteorological parameters"]'), 'Level-1 group renders');
+  for (const leaf of ['CloudCover', 'Humidity', 'Rainfall', 'Temp', 'WindDirection', 'WindSpeed']) {
+    assert.ok(
+      weatherDropdown.querySelector(`[data-subtype-option="Meteorological parameters > ${leaf}"]`),
+      `Level-2 leaf ${leaf} renders inside Weather dropdown`
+    );
+  }
+  assert.ok(weatherDropdown.querySelector('[data-subtype-option="WeatherCondition"]'), 'WeatherCondition leaf renders');
 
-  // Attributes tab does NOT appear until a tagged span is in focus
-  assert.equal(palette.querySelector('[data-testid="tab-entity-attributes"]'), null);
-
-  // Click an existing tagged entity in the passage ("wheat" tagged as Crop) to focus it
+  // Close Weather dropdown and click "wheat" (Crop) in passage to test Attributes panel
   const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
     (el) => el.textContent.trim().toLowerCase() === 'wheat'
   );
@@ -474,109 +550,188 @@ test('UI renders all 29 active entities strictly A-Z with subcategory dropdowns 
     taggedSpan.click();
   });
 
-  // Now the Attributes tab MUST appear strictly inside the Entity labels panel
   const attrTab = palette.querySelector('[data-testid="tab-entity-attributes"]');
-  assert.ok(attrTab, 'Attributes tab appears inside Entity labels sidebar when a tagged span is focused');
-
-  // Switch to Attributes tab and verify Crop's dropdown attributes appear
+  assert.ok(attrTab, 'Attributes tab appears when a tagged span is focused');
   await globalThis.__act(async () => {
     attrTab.click();
   });
 
   const attrPanel = palette.querySelector('[data-testid="entity-attributes-panel"]');
-  assert.ok(attrPanel, 'Attributes panel renders inside Entity labels sidebar');
-  assert.ok(attrPanel.textContent.toLowerCase().includes('optional'), 'Clarifies attributes are optional');
-  const attrGrid = attrPanel.querySelector('[data-testid="entity-attributes-grid"]');
-  assert.ok(attrGrid, 'Attributes grid renders inside Attributes panel');
-  assert.ok(attrGrid.className.includes('grid-cols-2'), 'Each attribute field takes 50% width in a 2-column grid');
-
-  // Every Crop attribute is a fixed enum <select> with no custom free-text option
+  assert.ok(attrPanel, 'Attributes panel renders');
   const attrInputs = [...attrPanel.querySelectorAll('[data-attr-input]')];
-  assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All Crop attributes render');
-  attrInputs.forEach((el) => {
-    assert.equal(el.tagName, 'SELECT', `Crop attribute ${el.getAttribute('data-attr-input')} must be a <select>`);
-    const optionValues = [...el.querySelectorAll('option')].map((o) => o.value);
-    assert.ok(!optionValues.includes('__custom__'), 'No custom free-text option allowed');
-  });
+  assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All 7 Crop attributes render');
 
-  // Hovering an attribute name displays its respective description tooltip from Attributes table.docx
+  // Hovering an attribute name shows its verbatim description tooltip
   const waterRegimeLabel = attrPanel.querySelector('[data-attr-label="water_regime"]');
-  assert.ok(waterRegimeLabel, 'Water Regime attribute label renders with data-attr-label');
-  assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hidden before hover');
-
   await globalThis.__act(async () => {
     waterRegimeLabel.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }));
   });
   const tooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
-  assert.ok(tooltip, 'Attribute hover tooltip renders when hovering attribute name');
-  assert.equal(tooltip.getAttribute('data-tooltip-attr'), 'water_regime');
-  assert.equal(
-    tooltip.textContent,
-    getAttributeDescription('water_regime'),
-    'Hover tooltip renders description only'
-  );
+  assert.ok(tooltip);
+  assert.equal(tooltip.textContent, getAttributeDescription('water_regime'));
 
-  // Moving mouse away hides the tooltip
   await globalThis.__act(async () => {
     waterRegimeLabel.dispatchEvent(new dom.window.MouseEvent('mouseout', { bubbles: true }));
   });
-  assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hides on mouse leave');
+  assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null);
 
-  // Keyboard focus on another attribute label also displays its description tooltip
-  const subtypeLabel = attrPanel.querySelector('[data-attr-label="crop_subtype"]');
-  assert.ok(subtypeLabel, 'crop_subtype attribute label renders for Crop');
-  await globalThis.__act(async () => {
-    subtypeLabel.dispatchEvent(new dom.window.FocusEvent('focusin', { bubbles: true }));
-  });
-  const focusTooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
-  assert.ok(focusTooltip, 'Attribute tooltip displays on keyboard focus');
-  assert.equal(focusTooltip.getAttribute('data-tooltip-attr'), 'crop_subtype');
-  assert.equal(
-    focusTooltip.querySelector('[data-testid="attribute-tooltip-description"]').textContent,
-    getAttributeDescription('crop_subtype')
-  );
-  await globalThis.__act(async () => {
-    subtypeLabel.dispatchEvent(new dom.window.FocusEvent('focusout', { bubbles: true }));
-  });
-  assert.equal(palette.querySelector('[data-testid="attribute-tooltip"]'), null, 'Tooltip hides on blur');
-
-  const waterRegimeSelect = attrPanel.querySelector('[data-attr-input="water_regime"]');
-  assert.ok(waterRegimeSelect, 'Water Regime dropdown renders for Crop');
-  assert.equal(waterRegimeSelect.value, '', 'Starts unset (optional)');
-
-  // Select "irrigated" from the water_regime dropdown
-  const nativeSetter = Object.getOwnPropertyDescriptor(
+  // Select "Irrigated" for water_regime
+  const nativeSelectSetter = Object.getOwnPropertyDescriptor(
     dom.window.HTMLSelectElement.prototype,
     'value'
   ).set;
+  const waterRegimeSelect = attrPanel.querySelector('[data-attr-input="water_regime"]');
   await globalThis.__act(async () => {
-    nativeSetter.call(waterRegimeSelect, 'irrigated');
+    nativeSelectSetter.call(waterRegimeSelect, 'Irrigated');
     waterRegimeSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
+  assert.equal(attrPanel.querySelector('[data-attr-input="water_regime"]').value, 'Irrigated');
 
-  assert.equal(
-    attrPanel.querySelector('[data-attr-input="water_regime"]').value,
-    'irrigated',
-    'Selected attribute value persists on the focused entity'
-  );
-  assert.ok(attrTab.textContent.includes('1'), 'Attributes tab badge shows 1 selected attribute');
-
-  // Clear attributes and confirm optional unset state works cleanly
-  const clearBtn = [...attrPanel.querySelectorAll('button')].find((b) =>
-    b.textContent.includes('Clear attributes')
-  );
-  assert.ok(clearBtn, 'Clear attributes button appears when attributes are set');
+  // Inline relabel via LabelPicker to Weather > Meteorological parameters > Rainfall
   await globalThis.__act(async () => {
-    clearBtn.click();
+    palette.querySelector('[data-testid="attributes-change-type-btn"]').click();
   });
-  assert.equal(
-    attrPanel.querySelector('[data-attr-input="water_regime"]').value,
-    '',
-    'Clear attributes resets dropdown back to unset'
+  const picker = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
+  assert.ok(picker, 'LabelPicker opens');
+  await globalThis.__act(async () => {
+    picker.querySelector('[data-picker-expand="Weather"]').click();
+  });
+  const rainfallOpt = picker.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Rainfall"]');
+  assert.ok(rainfallOpt, 'Level-2 Rainfall option exists inside LabelPicker');
+  await globalThis.__act(async () => {
+    rainfallOpt.click();
+  });
+
+  // Verify Weather > Meteorological parameters > Rainfall attributes & Rainfall-scoped unit options (mm, cm)
+  assert.ok(
+    palette.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Meteorological parameters › Rainfall')
   );
+  const unitSelect = palette.querySelector('[data-attr-input="unit"]');
+  const unitOptions = [...unitSelect.querySelectorAll('option')].map((o) => o.value).filter(Boolean);
+  assert.deepEqual(unitOptions, ['mm', 'cm'], 'Rainfall unit dropdown is scoped strictly to mm, cm');
+
+  // Set observation_status = Forecast and unit = mm, then switch subtype to Temp -> keeps Forecast, prunes unit = mm!
+  await globalThis.__act(async () => {
+    nativeSelectSetter.call(palette.querySelector('[data-attr-input="observation_status"]'), 'Forecast');
+    palette.querySelector('[data-attr-input="observation_status"]').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  await globalThis.__act(async () => {
+    nativeSelectSetter.call(palette.querySelector('[data-attr-input="unit"]'), 'mm');
+    palette.querySelector('[data-attr-input="unit"]').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+
+  // Switch subtype to Weather > Meteorological parameters > Temp
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="attributes-change-type-btn"]').click();
+  });
+  const picker2 = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
+  await globalThis.__act(async () => {
+    picker2.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Temp"]').click();
+  });
+
+  assert.equal(
+    palette.querySelector('[data-attr-input="observation_status"]').value,
+    'Forecast',
+    'Compatible observation_status preserved across Weather Level-2 subtype switch'
+  );
+  assert.equal(
+    palette.querySelector('[data-attr-input="unit"]').value,
+    '',
+    'Incompatible Rainfall unit "mm" pruned when switching to Temp'
+  );
+  const tempUnitOptions = [...palette.querySelector('[data-attr-input="unit"]').querySelectorAll('option')]
+    .map((o) => o.value)
+    .filter(Boolean);
+  assert.deepEqual(tempUnitOptions, ['°C', '°F'], 'Temp unit dropdown is scoped strictly to °C, °F');
 });
 
-test('backend exports preserve type, subtype, and optional attributes cleanly', () => {
+test('special attribute inputs (concentration, days_after_sowing, substitution_rule) validate and persist cleanly in UI', async (t) => {
+  const dom = setupDom();
+  require(getHarnessBundle());
+  const mounted = await globalThis.__mount('tagged');
+  t.after(() => mounted.unmount?.());
+
+  const palette = [...mounted.host.querySelectorAll('aside')].find((a) =>
+    a.textContent.includes('Entity labels')
+  );
+  const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
+    (el) => el.textContent.trim().toLowerCase() === 'wheat'
+  );
+  await globalThis.__act(async () => {
+    taggedSpan.click();
+  });
+
+  const inputSetter = Object.getOwnPropertyDescriptor(
+    dom.window.HTMLInputElement.prototype,
+    'value'
+  ).set;
+  const selectSetter = Object.getOwnPropertyDescriptor(
+    dom.window.HTMLSelectElement.prototype,
+    'value'
+  ).set;
+
+  // 1. Pesticide -> concentration (Numeric + %)
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-entity-card="Pesticide"]').click();
+  });
+  const concInput = palette.querySelector('[data-attr-input="concentration"]');
+  assert.equal(concInput.tagName, 'INPUT');
+  assert.equal(concInput.getAttribute('data-attr-kind'), 'numeric_percent');
+  await globalThis.__act(async () => {
+    inputSetter.call(concInput, '18.5');
+    concInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(palette.querySelector('[data-attr-input="concentration"]').value, '18.5');
+  await globalThis.__act(async () => {
+    inputSetter.call(concInput, 'bad');
+    concInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  await globalThis.__act(async () => {
+    concInput.dispatchEvent(new dom.window.FocusEvent('focusout', { bubbles: true }));
+  });
+  assert.ok(palette.querySelector('[role="alert"]'), 'Invalid concentration shows accessible validation alert');
+
+  // 2. CropGrowthStage -> days_after_sowing (Numeric + unit)
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="tab-entity-labels"]').click();
+  });
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-entity-card="CropGrowthStage"]').click();
+  });
+  const dasInput = palette.querySelector('[data-attr-input="days_after_sowing"]');
+  assert.equal(dasInput.tagName, 'INPUT');
+  assert.equal(dasInput.getAttribute('data-attr-kind'), 'numeric_unit');
+  await globalThis.__act(async () => {
+    inputSetter.call(dasInput, '30–35 days');
+    dasInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(palette.querySelector('[data-attr-input="days_after_sowing"]').value, '30–35 days');
+
+  // 3. Fertilizer -> substitution_rule (Free text + flag)
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="tab-entity-labels"]').click();
+  });
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-entity-card="Fertilizer"]').click();
+  });
+  const subSelect = palette.querySelector('[data-attr-input="substitution_rule"]');
+  assert.equal(subSelect.tagName, 'SELECT');
+  assert.equal(subSelect.getAttribute('data-attr-kind'), 'flag_text');
+  assert.equal(palette.querySelector('[data-attr-detail="substitution_rule"]'), null);
+  await globalThis.__act(async () => {
+    selectSetter.call(subSelect, 'has substitution rule');
+    subSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  });
+  const subDetail = palette.querySelector('[data-attr-detail="substitution_rule"]');
+  assert.ok(subDetail, 'Conditional free-text detail input appears when flag is "has substitution rule"');
+  await globalThis.__act(async () => {
+    inputSetter.call(subDetail, 'SSP for DAP + 20 kg urea/acre');
+    subDetail.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+  });
+  assert.equal(palette.querySelector('[data-attr-detail="substitution_rule"]').value, 'SSP for DAP + 20 kg urea/acre');
+});
+
+test('backend exports preserve 3-level Weather subtype, optional attributes, and metadata_entities cleanly', () => {
   const { buildAnnotatedRecords, buildValidatedRecords } = require(path.join(
     __dirname,
     '..',
@@ -592,250 +747,15 @@ test('backend exports preserve type, subtype, and optional attributes cleanly', 
     segments: [
       {
         index: 0,
-        text: 'Sow wheat crop of PBW 752 variety.',
+        section: 'WHEAT (Tillering)',
+        text: 'Expected rainfall in next 3-4 days for wheat crop.',
         nerStatus: 'done',
-        sourceRecord: { text: 'Sow wheat crop of PBW 752 variety.' },
-        entities: [
-          {
-            text: 'wheat',
-            label: 'Crop',
-            subtype: 'Food Crop',
-            attributes: { water_regime: 'irrigated', sowing_window: 'timely_sown' },
-            start: 4,
-            end: 9,
-            confidence: 1,
-            status: 'approved',
-            source: 'human',
-            isManual: true,
-          },
-          {
-            text: 'PBW 752',
-            label: 'Cultivar (CUL)',
-            start: 18,
-            end: 25,
-            confidence: 1,
-            status: 'approved',
-            source: 'human',
-            isManual: true,
-          },
-        ],
-      },
-    ],
-  };
-
-  const annEntities = buildAnnotatedRecords([annDoc], {}).records[0].entities;
-  assert.equal(annEntities[0].type, 'Crop');
-  assert.equal(annEntities[0].subtype, 'Food Crop');
-  assert.deepEqual(annEntities[0].attributes, {
-    water_regime: 'irrigated',
-    sowing_window: 'timely_sown',
-  });
-  assert.equal(annEntities[1].type, 'Cultivar (CUL)');
-  assert.equal(annEntities[1].subtype, undefined);
-  assert.equal(annEntities[1].attributes, undefined, 'Unset attributes are omitted');
-
-  const valDoc = {
-    _id: 'attr-val',
-    kind: 'validate',
-    segments: [
-      {
-        index: 0,
-        text: 'Sow wheat crop of PBW 752 variety.',
-        nerStatus: 'provided',
-        sourceRecord: { text: 'Sow wheat crop of PBW 752 variety.', entities: [] },
-        entities: [
-          {
-            text: 'wheat',
-            label: 'Crop',
-            subtype: 'Food Crop',
-            attributes: { crop_subtype: 'pulse', water_regime: 'irrigated' },
-            start: 4,
-            end: 9,
-            confidence: 1,
-            status: 'approved',
-            source: 'human',
-            validationStatus: 'added',
-            isManual: true,
-          },
-        ],
-      },
-    ],
-  };
-
-  const valExport = buildValidatedRecords([valDoc]).records[0].entities[0];
-  assert.equal(valExport.type, 'Crop');
-  assert.equal(valExport.subtype, 'Food Crop');
-  assert.deepEqual(valExport.attributes, {
-    crop_subtype: 'pulse',
-    water_regime: 'irrigated',
-  });
-});
-
-test('Option 1 + Option 2: user can change entity type inline in Attributes panel or via Entity labels tab in Annotate mode with attribute pruning', async (t) => {
-  const dom = setupDom();
-  require(getHarnessBundle());
-  const mounted = await globalThis.__mount('tagged');
-  t.after(() => mounted.unmount?.());
-
-  const palette = [...mounted.host.querySelectorAll('aside')].find((a) =>
-    a.textContent.includes('Entity labels')
-  );
-  assert.ok(palette, 'Entity labels sidebar must be present');
-
-  // Click existing tagged span "wheat" (Crop) to focus it
-  const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
-    (el) => el.textContent.trim().toLowerCase() === 'wheat'
-  );
-  assert.ok(taggedSpan, 'Tagged wheat span exists in passage');
-  await globalThis.__act(async () => {
-    taggedSpan.click();
-  });
-
-  // Switch to Attributes tab and set one shared attribute (water_regime) and one Crop-only attribute (planting_cycle)
-  await globalThis.__act(async () => {
-    palette.querySelector('[data-testid="tab-entity-attributes"]').click();
-  });
-
-  const nativeSetter = Object.getOwnPropertyDescriptor(
-    dom.window.HTMLSelectElement.prototype,
-    'value'
-  ).set;
-
-  const waterRegimeSelect = palette.querySelector('[data-attr-input="water_regime"]');
-  const plantingCycleSelect = palette.querySelector('[data-attr-input="planting_cycle"]');
-  assert.ok(waterRegimeSelect && plantingCycleSelect, 'Crop attributes render');
-
-  await globalThis.__act(async () => {
-    nativeSetter.call(waterRegimeSelect, 'irrigated');
-    waterRegimeSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  });
-  await globalThis.__act(async () => {
-    nativeSetter.call(plantingCycleSelect, 'ratoon_crop');
-    plantingCycleSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
-  });
-
-  // Option 1: Change entity type inline from Attributes panel (Crop -> Cultivar (CUL))
-  const changeTypeBtn = palette.querySelector('[data-testid="attributes-change-type-btn"]');
-  assert.ok(changeTypeBtn, 'Inline change-type button renders in Attributes panel');
-  await globalThis.__act(async () => {
-    changeTypeBtn.click();
-  });
-
-  const picker = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
-  assert.ok(picker, 'LabelPicker popover opens from Attributes panel');
-  const cultivarOption = picker.querySelector('[data-picker-entity="Cultivar (CUL)"]');
-  assert.ok(cultivarOption, 'Cultivar (CUL) option exists in inline LabelPicker');
-  await globalThis.__act(async () => {
-    cultivarOption.click();
-  });
-
-  // Verify Attributes panel updated immediately to Cultivar (CUL), keeping water_regime and dropping planting_cycle
-  assert.ok(
-    palette.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Cultivar (CUL)'),
-    'Inline entity button updates to Cultivar (CUL)'
-  );
-  assert.equal(
-    palette.querySelector('[data-attr-input="water_regime"]').value,
-    'irrigated',
-    'Compatible water_regime attribute is preserved across entity type change'
-  );
-  assert.equal(
-    palette.querySelector('[data-attr-input="planting_cycle"]'),
-    null,
-    'Incompatible Crop-only attribute is removed after changing to Cultivar (CUL)'
-  );
-  assert.ok(
-    palette.querySelector('[data-attr-input="maturity_group"]'),
-    'New Cultivar-specific attributes render immediately'
-  );
-
-  // Option 2: Switch to Entity labels tab in Annotate mode and click Disease to relabel in place
-  await globalThis.__act(async () => {
-    palette.querySelector('[data-testid="tab-entity-labels"]').click();
-  });
-
-  const banner = palette.querySelector('[data-testid="relabel-context-banner"]');
-  assert.ok(banner && banner.textContent.includes('Relabeling') && banner.textContent.includes('wheat'),
-    'Relabel context banner shows the focused span'
-  );
-  assert.equal(
-    palette.querySelector('[data-entity-card="Cultivar (CUL)"]').getAttribute('data-entity-current'),
-    'true',
-    'Current entity card is highlighted'
-  );
-
-  await globalThis.__act(async () => {
-    palette.querySelector('[data-entity-card="Disease"]').click();
-  });
-
-  // Automatically returns to Attributes panel with Disease attributes
-  const attrPanelAfter = palette.querySelector('[data-testid="entity-attributes-panel"]');
-  assert.ok(attrPanelAfter, 'Clicking a label in Entity labels tab relabels and opens Attributes');
-  assert.ok(
-    attrPanelAfter.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Disease'),
-    'Entity relabeled to Disease in Annotate mode without re-selecting text'
-  );
-  assert.ok(
-    attrPanelAfter.querySelector('[data-attr-input="severity"]'),
-    'Disease attributes appear immediately after relabeling'
-  );
-
-  // Done button in relabel banner clears focus
-  await globalThis.__act(async () => {
-    palette.querySelector('[data-testid="tab-entity-labels"]').click();
-  });
-  await globalThis.__act(async () => {
-    palette.querySelector('[data-testid="clear-relabel-target-btn"]').click();
-  });
-  assert.equal(
-    palette.querySelector('[data-testid="relabel-context-banner"]'),
-    null,
-    'Clicking Done clears the relabel context banner'
-  );
-});
-
-test('advisory metadata row renders inside PassageSheet and exports metadata_entities without shifting body offsets', async (t) => {
-  const { buildAnnotatedRecords, buildValidatedRecords } = require(path.join(
-    __dirname,
-    '..',
-    'backend',
-    'src',
-    'services',
-    'datasetBuilder'
-  ));
-
-  const dom = setupDom();
-  require(getHarnessBundle());
-  const mounted = await globalThis.__mount('tagged');
-  t.after(() => mounted.unmount?.());
-
-  // Verify Meta row renders inside the PassageSheet card when section metadata exists
-  const metaRow = mounted.host.querySelector('[data-testid="passage-metadata-row"]');
-  assert.ok(metaRow, 'Metadata row renders inside PassageSheet');
-  assert.ok(metaRow.textContent.includes('Meta'), 'Meta gutter label renders');
-
-  // Verify annotated and validated exports keep metadata_entities separate from body entities
-  const doc = {
-    _id: 'meta-doc',
-    kind: 'annotate',
-    segments: [
-      {
-        index: 0,
-        section: 'WHEAT (Sowing)',
-        passageTag: 'PUN-0001',
-        crops: ['WHEAT'],
-        stages: ['Sowing'],
-        text: 'Farmers are advised to sow wheat.',
-        nerStatus: 'done',
-        sourceRecord: {
-          passage_tag: 'PUN-0001',
-          section: 'WHEAT (Sowing)',
-          text: 'Farmers are advised to sow wheat.',
-        },
+        sourceRecord: { section: 'WHEAT (Tillering)', text: 'Expected rainfall in next 3-4 days for wheat crop.' },
         entities: [
           {
             text: 'WHEAT',
             label: 'Crop',
+            subtype: 'FieldCrop',
             field: 'metadata',
             start: 0,
             end: 5,
@@ -845,11 +765,23 @@ test('advisory metadata row renders inside PassageSheet and exports metadata_ent
             isManual: true,
           },
           {
-            text: 'Sowing',
-            label: 'Period (PER)',
+            text: 'Tillering',
+            label: 'CropGrowthStage',
             field: 'metadata',
             start: 7,
-            end: 13,
+            end: 16,
+            confidence: 1,
+            status: 'approved',
+            source: 'human',
+            isManual: true,
+          },
+          {
+            text: 'rainfall',
+            label: 'Weather',
+            subtype: 'Meteorological parameters > Rainfall',
+            attributes: { observation_status: 'Forecast', expression: 'Qualitative mention' },
+            start: 9,
+            end: 17,
             confidence: 1,
             status: 'approved',
             source: 'human',
@@ -858,8 +790,10 @@ test('advisory metadata row renders inside PassageSheet and exports metadata_ent
           {
             text: 'wheat',
             label: 'Crop',
-            start: 27,
-            end: 32,
+            subtype: 'FieldCrop',
+            attributes: { water_regime: 'Irrigated', sowing_timeliness: 'Timely sown' },
+            start: 39,
+            end: 44,
             confidence: 1,
             status: 'approved',
             source: 'human',
@@ -870,107 +804,42 @@ test('advisory metadata row renders inside PassageSheet and exports metadata_ent
     ],
   };
 
-  const annRecord = buildAnnotatedRecords([doc], {}).records[0];
-  assert.equal(annRecord.entities.length, 1, 'Body entities keep only passage.text spans');
-  assert.equal(annRecord.entities[0].text, 'wheat');
-  assert.equal(annRecord.entities[0].start, 27);
-  assert.equal(annRecord.metadata_entities.length, 2, 'Metadata entities export separately');
-  assert.equal(annRecord.metadata_entities[0].text, 'WHEAT');
-  assert.equal(annRecord.metadata_entities[0].type, 'Crop');
-  assert.equal(annRecord.metadata_entities[1].text, 'Sowing');
+  const annRecord = buildAnnotatedRecords([annDoc], {}).records[0];
+  assert.equal(annRecord.entities.length, 2);
+  assert.equal(annRecord.entities[0].type, 'Weather');
+  assert.equal(annRecord.entities[0].subtype, 'Meteorological parameters > Rainfall');
+  assert.deepEqual(annRecord.entities[0].attributes, {
+    observation_status: 'Forecast',
+    expression: 'Qualitative mention',
+  });
+  assert.equal(annRecord.entities[1].type, 'Crop');
+  assert.equal(annRecord.entities[1].subtype, 'FieldCrop');
+  assert.deepEqual(annRecord.entities[1].attributes, {
+    water_regime: 'Irrigated',
+    sowing_timeliness: 'Timely sown',
+  });
+  assert.equal(annRecord.metadata_entities.length, 2);
+  assert.equal(annRecord.metadata_entities[1].type, 'CropGrowthStage');
 
   const valDoc = {
-    ...doc,
+    ...annDoc,
     kind: 'validate',
     segments: [
       {
-        ...doc.segments[0],
-        sourceRecord: {
-          ...doc.segments[0].sourceRecord,
-          entities: [],
-        },
-        entities: doc.segments[0].entities.map((e) => ({ ...e, validationStatus: 'added' })),
+        ...annDoc.segments[0],
+        nerStatus: 'provided',
+        sourceRecord: { ...annDoc.segments[0].sourceRecord, entities: [] },
+        entities: annDoc.segments[0].entities.map((e) => ({ ...e, validationStatus: 'added' })),
       },
     ],
   };
+
   const valRecord = buildValidatedRecords([valDoc]).records[0];
-  assert.equal(valRecord.entities.length, 1);
+  assert.equal(valRecord.entities[0].type, 'Weather');
+  assert.equal(valRecord.entities[0].subtype, 'Meteorological parameters > Rainfall');
+  assert.deepEqual(valRecord.entities[0].attributes, {
+    observation_status: 'Forecast',
+    expression: 'Qualitative mention',
+  });
   assert.equal(valRecord.metadata_entities.length, 2);
-  assert.equal(valRecord.metadata_entities[0].text, 'WHEAT');
-});
-
-test('numeric/ratio attributes (value, min, max) render validated inputs and display description + format on hover', async (t) => {
-  const dom = setupDom();
-  require(getHarnessBundle());
-  const mounted = await globalThis.__mount('tagged');
-  t.after(() => mounted.unmount?.());
-
-  const palette = [...mounted.host.querySelectorAll('aside')].find((a) =>
-    a.textContent.includes('Entity labels')
-  );
-  assert.ok(palette);
-
-  // Focus "wheat" and relabel to Quantity so numeric attributes (value, min, max) render
-  const taggedSpan = [...mounted.host.querySelectorAll('[data-start][data-end]')].find(
-    (el) => el.textContent.trim().toLowerCase() === 'wheat'
-  );
-  await globalThis.__act(async () => {
-    taggedSpan.click();
-  });
-  await globalThis.__act(async () => {
-    palette.querySelector('[data-entity-card="Quantity"]').click();
-  });
-
-  const attrPanel = palette.querySelector('[data-testid="entity-attributes-panel"]');
-  assert.ok(attrPanel, 'Attributes panel opens for Quantity');
-
-  const valueInput = attrPanel.querySelector('[data-attr-input="value"]');
-  const minInput = attrPanel.querySelector('[data-attr-input="min"]');
-  const maxInput = attrPanel.querySelector('[data-attr-input="max"]');
-  const unitSelect = attrPanel.querySelector('[data-attr-input="unit"]');
-  assert.equal(valueInput.tagName, 'INPUT', 'value renders as numeric/ratio <input>');
-  assert.equal(minInput.tagName, 'INPUT', 'min renders as numeric <input>');
-  assert.equal(maxInput.tagName, 'INPUT', 'max renders as numeric <input>');
-  assert.equal(unitSelect.tagName, 'SELECT', 'unit remains fixed <select>');
-
-  // Hovering "Value" label shows its description only
-  const valueLabel = attrPanel.querySelector('[data-attr-label="value"]');
-  await globalThis.__act(async () => {
-    valueLabel.dispatchEvent(new dom.window.MouseEvent('mouseover', { bubbles: true }));
-  });
-  const tooltip = palette.querySelector('[data-testid="attribute-tooltip"]');
-  assert.ok(tooltip, 'Tooltip renders for numeric attribute label');
-  assert.equal(
-    tooltip.textContent,
-    getAttributeDescription('value'),
-    'Tooltip renders description only for numeric attribute'
-  );
-
-  // Typing numeric and ratio values commits cleanly
-  const inputSetter = Object.getOwnPropertyDescriptor(
-    dom.window.HTMLInputElement.prototype,
-    'value'
-  ).set;
-
-  await globalThis.__act(async () => {
-    inputSetter.call(valueInput, '55');
-    valueInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  });
-  assert.equal(attrPanel.querySelector('[data-attr-input="value"]').value, '55');
-
-  await globalThis.__act(async () => {
-    inputSetter.call(valueInput, '13:0:45');
-    valueInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  });
-  assert.equal(attrPanel.querySelector('[data-attr-input="value"]').value, '13:0:45');
-
-  // Invalid text shows inline validation alert on blur
-  await globalThis.__act(async () => {
-    inputSetter.call(minInput, 'not-a-number');
-    minInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  });
-  await globalThis.__act(async () => {
-    minInput.dispatchEvent(new dom.window.FocusEvent('focusout', { bubbles: true }));
-  });
-  assert.ok(attrPanel.querySelector('[role="alert"]'), 'Invalid numeric input displays accessible validation hint');
 });

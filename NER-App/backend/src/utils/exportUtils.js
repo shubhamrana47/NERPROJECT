@@ -1,52 +1,81 @@
 /**
  * Export and Normalization Utilities for NER Annotations
+ * Synced with FINAL_ENTITY_TABLE (1).docx (30 top-level entities).
  */
 
 const CANONICAL_TYPES = [
   'Agri_Waste',
   'Agricultural infrastructure (AGFA)',
   'Agricultural machinery (AGEQ)',
-  'Agricultural technologies (AGTE)',
   'Crop',
+  'CropGrowthStage',
   'Cultivar (CUL)',
   'Disease',
   'Fertilizer',
   'Field_Area',
-  'Hydrological phenomena (HYDPH)',
   'InsectPest',
   'Location (LOC)',
-  'Meteorological Phenomenon',
+  'Management Action',
+  'Measurement',
   'Money',
+  'Natural_Disaster',
   'Organization (ORG)',
   'Other organisms (OTHER)',
-  'Other_Quantity',
-  'Part (PART)',
-  'Period (PER)',
+  'Part',
   'Person',
   'Pesticide',
   'Products (PRO)',
-  'Quantity',
-  'Soil',
+  'SeedOrPlantingMaterial',
+  'Soil types (SOIL)',
+  'SoilNutrientElements',
   'Symptom',
-  'Temperature (TEMP)',
   'Time (TIME)',
   'Water bodies (WATBO)',
+  'Weather',
+  'WeatherWarning',
   'Weed',
 ];
 
 const CANONICAL_MAP = {
   ...Object.fromEntries(
-    CANONICAL_TYPES.map((t) => [t.toLowerCase().replace(/[\s_/-]+/g, ''), t])
+    CANONICAL_TYPES.map((t) => [t.toLowerCase().replace(/[\s_/\-()]+/g, ''), t])
   ),
-  meterologicalphenomenon: 'Meteorological Phenomenon',
+  // Clean aliases for short names and legacy labels
+  agriculturalinfrastructure: 'Agricultural infrastructure (AGFA)',
+  agriculturalmachinery: 'Agricultural machinery (AGEQ)',
+  agriculturaltechnologiesagte: 'Management Action',
+  agriculturaltechnologies: 'Management Action',
+  agriprocess: 'Management Action',
+  cropgrowthstage: 'CropGrowthStage',
+  period: 'CropGrowthStage',
+  periodper: 'CropGrowthStage',
+  growthstage: 'CropGrowthStage',
   variety: 'Cultivar (CUL)',
   cultivar: 'Cultivar (CUL)',
+  location: 'Location (LOC)',
+  organization: 'Organization (ORG)',
+  otherorganisms: 'Other organisms (OTHER)',
+  partpart: 'Part',
+  plantpart: 'Part',
+  products: 'Products (PRO)',
+  soil: 'Soil types (SOIL)',
+  soiltypes: 'Soil types (SOIL)',
+  soiltype: 'Soil types (SOIL)',
+  soitype: 'Soil types (SOIL)',
+  time: 'Time (TIME)',
+  waterbodies: 'Water bodies (WATBO)',
+  naturaldisaster: 'Natural_Disaster',
+  weatherwarning: 'WeatherWarning',
+  meterologicalphenomenon: 'Weather',
+  meteorologicalphenomenon: 'Weather',
+  quantity: 'Measurement',
+  otherquantity: 'Measurement',
 };
 
 function normalizeLabel(rawLabel) {
   if (!rawLabel) return 'Other';
   const clean = String(rawLabel).replace(/^[BI]-/i, '').trim();
-  const key = clean.toLowerCase().replace(/[\s_/-]+/g, '');
+  const key = clean.toLowerCase().replace(/[\s_/\-()]+/g, '');
   return CANONICAL_MAP[key] || clean;
 }
 

@@ -4,81 +4,90 @@ export const ENTITY_TYPES = [
   'Agri_Waste',
   'Agricultural infrastructure (AGFA)',
   'Agricultural machinery (AGEQ)',
-  'Agricultural technologies (AGTE)',
   'Crop',
+  'CropGrowthStage',
   'Cultivar (CUL)',
   'Disease',
   'Fertilizer',
   'Field_Area',
-  'Hydrological phenomena (HYDPH)',
   'InsectPest',
   'Location (LOC)',
-  'Meteorological Phenomenon',
+  'Management Action',
+  'Measurement',
   'Money',
+  'Natural_Disaster',
   'Organization (ORG)',
   'Other organisms (OTHER)',
-  'Other_Quantity',
-  'Part (PART)',
-  'Period (PER)',
+  'Part',
   'Person',
   'Pesticide',
   'Products (PRO)',
-  'Quantity',
-  'Soil',
+  'SeedOrPlantingMaterial',
+  'Soil types (SOIL)',
+  'SoilNutrientElements',
   'Symptom',
-  'Temperature (TEMP)',
   'Time (TIME)',
   'Water bodies (WATBO)',
+  'Weather',
+  'WeatherWarning',
   'Weed',
 ];
 
 /**
- * Distinct, accessible pastel palette per canonical entity type from FINAL_ENTITY_TABLE.docx.
+ * Distinct, accessible pastel palette per canonical entity type from FINAL_ENTITY_TABLE (1).docx.
  * - bg: soft, subtle pastel background
  * - text: deep, readable high-contrast entity-specific text color
  * - border: signature accent color for underline / border
  * - dot: vibrant indicator dot for the palette sidebar
  */
 export const ENTITY_COLOR_MAP = {
-  Agri_Waste:                         { bg: '#FFEDD5', text: '#9A3412', border: '#EA580C', dot: '#EA580C' },
+  Agri_Waste:                           { bg: '#FFEDD5', text: '#9A3412', border: '#EA580C', dot: '#EA580C' },
   'Agricultural infrastructure (AGFA)': { bg: '#E2E8F0', text: '#1E293B', border: '#475569', dot: '#475569' },
   'Agricultural machinery (AGEQ)':      { bg: '#F0E6DA', text: '#5C3B17', border: '#8A5A2B', dot: '#9A6B34' },
-  'Agricultural technologies (AGTE)':   { bg: '#FDF6B2', text: '#723B13', border: '#B45309', dot: '#D97706' },
-  Crop:                               { bg: '#FEF6E9', text: '#8D5210', border: '#D97706', dot: '#D97706' },
-  'Cultivar (CUL)':                   { bg: '#FEF3C7', text: '#92400E', border: '#B45309', dot: '#F59E0B' },
-  Disease:                            { bg: '#FFE4E6', text: '#881337', border: '#F43F5E', dot: '#F43F5E' },
-  Fertilizer:                         { bg: '#CFFAFE', text: '#155E75', border: '#0891B2', dot: '#06B6D4' },
-  Field_Area:                         { bg: '#F3E8FF', text: '#581C87', border: '#7E22CE', dot: '#8B5CF6' },
-  'Hydrological phenomena (HYDPH)':   { bg: '#DBEAFE', text: '#1E40AF', border: '#2563EB', dot: '#3B82F6' },
-  InsectPest:                         { bg: '#FFEDD5', text: '#9A3412', border: '#F97316', dot: '#F97316' },
-  'Location (LOC)':                   { bg: '#E6F8F5', text: '#115E59', border: '#0D9488', dot: '#0D9488' },
-  'Meteorological Phenomenon':        { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
-  Money:                              { bg: '#DCFCE7', text: '#166534', border: '#15803D', dot: '#16A34A' },
-  'Organization (ORG)':               { bg: '#EBF2FE', text: '#1E3A8A', border: '#3B82F6', dot: '#3B82F6' },
-  'Other organisms (OTHER)':          { bg: '#ECFCCB', text: '#3F6212', border: '#65A30D', dot: '#84CC16' },
-  Other_Quantity:                     { bg: '#EDE9FE', text: '#4C1D95', border: '#6D28D9', dot: '#7C3AED' },
-  'Part (PART)':                      { bg: '#ECFDF5', text: '#047857', border: '#10B981', dot: '#10B981' },
-  'Period (PER)':                     { bg: '#E0E7FF', text: '#3730A3', border: '#4F46E5', dot: '#6366F1' },
-  Person:                             { bg: '#F5ECFD', text: '#5B1C84', border: '#8A3CBF', dot: '#9333EA' },
-  Pesticide:                          { bg: '#E0F8F6', text: '#0F766E', border: '#14B8A6', dot: '#14B8A6' },
-  'Products (PRO)':                   { bg: '#FEF9C3', text: '#854D0E', border: '#CA8A04', dot: '#EAB308' },
-  Quantity:                           { bg: '#F3E8FF', text: '#6B21A8', border: '#9333EA', dot: '#A855F7' },
-  Soil:                               { bg: '#F5EFEB', text: '#574127', border: '#92791A', dot: '#92791A' },
-  Symptom:                            { bg: '#FFF1F2', text: '#9F1239', border: '#E11D48', dot: '#FB7185' },
-  'Temperature (TEMP)':               { bg: '#FCE7F3', text: '#9D174D', border: '#DB2777', dot: '#EC4899' },
-  'Time (TIME)':                      { bg: '#FEECEE', text: '#9F1239', border: '#E11D48', dot: '#E11D48' },
-  'Water bodies (WATBO)':             { bg: '#CCFBF1', text: '#115E59', border: '#0D9488', dot: '#14B8A6' },
-  Weed:                               { bg: '#DCFCE7', text: '#15803D', border: '#16A34A', dot: '#22C55E' },
+  Crop:                                 { bg: '#FEF6E9', text: '#8D5210', border: '#D97706', dot: '#D97706' },
+  CropGrowthStage:                      { bg: '#E0E7FF', text: '#3730A3', border: '#4F46E5', dot: '#6366F1' },
+  'Cultivar (CUL)':                     { bg: '#FEF3C7', text: '#92400E', border: '#B45309', dot: '#F59E0B' },
+  Disease:                              { bg: '#FFE4E6', text: '#881337', border: '#F43F5E', dot: '#F43F5E' },
+  Fertilizer:                           { bg: '#CFFAFE', text: '#155E75', border: '#0891B2', dot: '#06B6D4' },
+  Field_Area:                           { bg: '#F3E8FF', text: '#581C87', border: '#7E22CE', dot: '#8B5CF6' },
+  InsectPest:                           { bg: '#FFEDD5', text: '#9A3412', border: '#F97316', dot: '#F97316' },
+  'Location (LOC)':                     { bg: '#E6F8F5', text: '#115E59', border: '#0D9488', dot: '#0D9488' },
+  'Management Action':                  { bg: '#FDF6B2', text: '#723B13', border: '#B45309', dot: '#D97706' },
+  Measurement:                          { bg: '#EDE9FE', text: '#4C1D95', border: '#6D28D9', dot: '#7C3AED' },
+  Money:                                { bg: '#DCFCE7', text: '#166534', border: '#15803D', dot: '#16A34A' },
+  Natural_Disaster:                     { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
+  'Organization (ORG)':                 { bg: '#EBF2FE', text: '#1E3A8A', border: '#3B82F6', dot: '#3B82F6' },
+  'Other organisms (OTHER)':            { bg: '#ECFCCB', text: '#3F6212', border: '#65A30D', dot: '#84CC16' },
+  Part:                                 { bg: '#ECFDF5', text: '#047857', border: '#10B981', dot: '#10B981' },
+  Person:                               { bg: '#F5ECFD', text: '#5B1C84', border: '#8A3CBF', dot: '#9333EA' },
+  Pesticide:                            { bg: '#E0F8F6', text: '#0F766E', border: '#14B8A6', dot: '#14B8A6' },
+  'Products (PRO)':                     { bg: '#FEF9C3', text: '#854D0E', border: '#CA8A04', dot: '#EAB308' },
+  SeedOrPlantingMaterial:               { bg: '#D1FAE5', text: '#065F46', border: '#059669', dot: '#10B981' },
+  'Soil types (SOIL)':                  { bg: '#F5EFEB', text: '#574127', border: '#92791A', dot: '#92791A' },
+  SoilNutrientElements:                 { bg: '#EFEBE9', text: '#4E342E', border: '#795548', dot: '#8D6E63' },
+  Symptom:                              { bg: '#FFF1F2', text: '#9F1239', border: '#E11D48', dot: '#FB7185' },
+  'Time (TIME)':                        { bg: '#FEECEE', text: '#9F1239', border: '#E11D48', dot: '#E11D48' },
+  'Water bodies (WATBO)':               { bg: '#CCFBF1', text: '#115E59', border: '#0D9488', dot: '#14B8A6' },
+  Weather:                              { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
+  WeatherWarning:                       { bg: '#FEF08A', text: '#854D0E', border: '#CA8A04', dot: '#D97706' },
+  Weed:                                 { bg: '#DCFCE7', text: '#15803D', border: '#16A34A', dot: '#22C55E' },
   // Legacy color fallbacks for pre-existing uploaded JSONL spans
-  'Natural Environment':              { bg: '#F5EFEB', text: '#574127', border: '#92791A', dot: '#92791A' },
-  Natural_Disaster:                   { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
-  Rainfall:                           { bg: '#BAE6FD', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
-  Weather:                            { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
-  Chemical:                           { bg: '#E0F8F6', text: '#0F766E', border: '#14B8A6', dot: '#14B8A6' },
-  Date_and_Time:                      { bg: '#FEECEE', text: '#9F1239', border: '#E11D48', dot: '#E11D48' },
-  Organism:                           { bg: '#FFEDD5', text: '#9A3412', border: '#F97316', dot: '#F97316' },
-  Location:                           { bg: '#E6F8F5', text: '#115E59', border: '#0D9488', dot: '#0D9488' },
-  Organization:                       { bg: '#EBF2FE', text: '#1E3A8A', border: '#3B82F6', dot: '#3B82F6' },
+  'Agricultural technologies (AGTE)':   { bg: '#FDF6B2', text: '#723B13', border: '#B45309', dot: '#D97706' },
+  'Hydrological phenomena (HYDPH)':     { bg: '#DBEAFE', text: '#1E40AF', border: '#2563EB', dot: '#3B82F6' },
+  'Meteorological Phenomenon':          { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
+  'Natural Environment':                { bg: '#F5EFEB', text: '#574127', border: '#92791A', dot: '#92791A' },
+  Other_Quantity:                       { bg: '#EDE9FE', text: '#4C1D95', border: '#6D28D9', dot: '#7C3AED' },
+  'Part (PART)':                        { bg: '#ECFDF5', text: '#047857', border: '#10B981', dot: '#10B981' },
+  'Period (PER)':                       { bg: '#E0E7FF', text: '#3730A3', border: '#4F46E5', dot: '#6366F1' },
+  Quantity:                             { bg: '#F3E8FF', text: '#6B21A8', border: '#9333EA', dot: '#A855F7' },
+  Rainfall:                             { bg: '#BAE6FD', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
+  Soil:                                 { bg: '#F5EFEB', text: '#574127', border: '#92791A', dot: '#92791A' },
+  'Temperature (TEMP)':                 { bg: '#FCE7F3', text: '#9D174D', border: '#DB2777', dot: '#EC4899' },
+  Chemical:                             { bg: '#E0F8F6', text: '#0F766E', border: '#14B8A6', dot: '#14B8A6' },
+  Date_and_Time:                        { bg: '#FEECEE', text: '#9F1239', border: '#E11D48', dot: '#E11D48' },
+  Organism:                             { bg: '#FFEDD5', text: '#9A3412', border: '#F97316', dot: '#F97316' },
+  Location:                             { bg: '#E6F8F5', text: '#115E59', border: '#0D9488', dot: '#0D9488' },
+  Organization:                         { bg: '#EBF2FE', text: '#1E3A8A', border: '#3B82F6', dot: '#3B82F6' },
 };
 
 /**
@@ -92,7 +101,7 @@ export const ENTITY_SHORTCUTS = [
   { key: '5', label: 'InsectPest' },
   { key: '6', label: 'Location (LOC)' },
   { key: '7', label: 'Pesticide' },
-  { key: '8', label: 'Quantity' },
+  { key: '8', label: 'Measurement' },
   { key: '9', label: 'Weed' },
 ];
 
@@ -106,13 +115,14 @@ export function formatEntityLabel(label) {
 }
 
 /**
- * Formats a subcategory name for display, keeping `/` as the clear OR separator
- * (e.g. "Sowing / Planting / Transplanting") since parent and subtype are already
- * visually separated onto two stacked lines.
+ * Formats a subcategory name or multi-level hierarchy path for display
+ * (e.g., "Meteorological parameters > Rainfall" -> "Meteorological parameters › Rainfall").
  */
 export function formatSubtypeLabel(subtype) {
   if (!subtype) return '';
-  return String(subtype).replace(/\s*\/\s*/g, ' / ');
+  return String(subtype)
+    .replace(/\s*>\s*/g, ' › ')
+    .replace(/\s*\/\s*/g, ' / ');
 }
 
 /**
@@ -147,42 +157,43 @@ export function getEntityDotColor(label) {
 }
 
 /**
- * Verbatim descriptions for all 29 active entity types strictly from FINAL_ENTITY_TABLE (1).docx.
+ * Verbatim descriptions for all 30 active entity types strictly from FINAL_ENTITY_TABLE (1).docx.
  */
 export const ENTITY_DESCRIPTIONS = {
   Agri_Waste: 'Items of Agricultural wastes',
   'Agricultural infrastructure (AGFA)': 'Agricultural field layouts, structures, and observation infrastructure.',
   'Agricultural machinery (AGEQ)': 'Agricultural machinery, implements, sprayers, traps, and water-pumping equipment.',
-  'Agricultural technologies (AGTE)': 'Agronomic, cultivation, fertilization, pest-control, and processing techniques.',
   Crop: 'Crop subcategories: FieldCrop, Fruit, Vegetable.',
+  CropGrowthStage: 'Crop growth stages and phenological/developmental phases.',
   'Cultivar (CUL)': 'Specific crop varieties, cultivars, or numbered breeding lines.',
   Disease: 'Disease subcategories: BacterialDisease, FungalDisease, NematodeDisease, OtherDisease, ViralDisease.',
   Fertilizer: 'Fertilizer subcategories: CompoundFertilizer, MicronutrientFertilizer, NitrogenFertilizer, OrganicFertilizer, PhosphorusFertilizer, PotassiumFertilizer.',
   Field_Area: 'Any field area for cultivation',
-  'Hydrological phenomena (HYDPH)': 'Regular hydrological events and water hazards/disasters in one category (Sec. 2.4 applies the meteorology principle to hydrology). In the data this covers waterlogging, flooding, excess water, flood irrigation and transpiration.',
   InsectPest: 'InsectPest subcategories: ArachnidaPest, InsectaPest, OtherPest.',
-  'Location (LOC)': 'Named geographic regions and places. Imprecise agricultural areas such as "soybean area" or "Mulberry Garden" are excluded (Sec. 2.4).',
-  'Meteorological Phenomenon': 'Meteorological Phenomenon subcategories: Meteorological Disasters, Weather Conditions.',
+  'Location (LOC)': 'Named geographic regions and places. Imprecise agricultural areas such as "soybean area" or "Mulberry Garden" are excluded (Sec. 2.4). Subcategory: District.',
+  'Management Action': 'Agronomic, cultivation, fertilization, pest-control, and processing techniques.',
+  Measurement: 'Measurement subcategories: Other_Quantity, Quantity.',
   Money: 'Any currency, money amount',
+  Natural_Disaster: "Extreme crop-damaging meteorological events and anomalous multi-day dry/wet spells. Tightened from AgriNER to exclude non-advisory 'fodder deficits', 'climate change', and 'global warming'. Exclude agency alert words (WeatherWarning) and surface flooding (HYDPH).",
   'Organization (ORG)': 'Named institutions, research institutes, companies, and political/social organizations (many added via the 504 public-NER sentences).',
   'Other organisms (OTHER)': 'Non-agricultural wild flora/fauna (merged per Sec. 2.2) and taxonomic ranks such as Order, Family and Genus (per Sec. 2.4). The data also includes ranks such as subphylum.',
-  Other_Quantity: 'Other Quantity, and Measurements',
-  'Part (PART)': 'Anatomical parts or organs of plants (and pests/organisms).',
-  'Period (PER)': 'Crop growth stages and phenological/developmental phases.',
+  Part: 'Anatomical parts or organs of plants (and pests/organisms).',
   Person: 'Names of Persons, farmers, etc.',
   Pesticide: 'Pesticide subcategories: Acaricide, Fungicide, Herbicide, Insecticide, PlantGrowthRegulator, Rodenticide, Synergist.',
   'Products (PRO)': 'Processed, harvested, or derived agricultural, aquatic, or forage commodities.',
-  Quantity: 'Any crops, fruits, etc. quantity',
-  Soil: 'Soil types, soil properties, soil fertility, soil health, and soil moisture conditions relevant to crop cultivation.',
+  SeedOrPlantingMaterial: "Propagation materials used to establish crops. Guard: exclude fodder 'First cutting' / '2 cuttings'",
+  'Soil types (SOIL)': 'Soil texture, classification, pH, and fertility properties.',
+  SoilNutrientElements: 'Soil nutrient elements only indicate words such as nitrogen, phosphorus, potassium, and trace elements.',
   Symptom: 'Symptoms: generally refer to the pathological characteristics of plant physiology, tissue structure, and morphology caused by diseases, insect pests, nutrient deficiency, and adverse environments.',
-  'Temperature (TEMP)': 'Quantitative temperature values, thresholds, and ranges (accumulated heat, crop growth/storage limits).',
-  'Time (TIME)': 'Calendar months, dates, dekads, seasons, durations, and relative time expressions.',
+  'Time (TIME)': 'Calendar months, dates, decades, durations, and relative time expressions. Subcategory: Season.',
   'Water bodies (WATBO)': 'Specific surface/subsurface water bodies and aquatic habitats. A bare generic "freshwater" is not treated as an entity mention (implied by the error analysis in Sec. 4.4, not stated as a rule).',
+  Weather: 'Weather subcategories: WeatherCondition; Meteorological parameters > CloudCover, Humidity, Rainfall, Temp, WindDirection, WindSpeed.',
+  WeatherWarning: "Official IMD or agency bulletin warning, alert, or color-coded advisory label for hazardous weather. MUST contain an explicit warning/alert/watch cue or IMD color-code ('warning', 'alert', 'No Warning', 'yellow/orange/red warning'). Strictly exclude bare physical hazards without warning cues ('cold wave', 'dense fog', 'frost', 'thunderstorm' -> Natural_Disaster) and plant color signs ('yellow stripes' -> Symptom).",
   Weed: 'Names of weeds',
 };
 
 /**
- * Single alphabetical entity list (A to Z) strictly matching FINAL_ENTITY_TABLE.docx.
+ * Single alphabetical entity list (A to Z) strictly matching FINAL_ENTITY_TABLE (1).docx.
  */
 export const ENTITY_GROUPS = [
   {

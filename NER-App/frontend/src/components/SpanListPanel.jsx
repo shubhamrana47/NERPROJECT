@@ -2,7 +2,12 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, ChevronRight, Search, X } from 'lucide-react';
 import { ENTITY_TYPES, getEntityColorStyle, formatEntityLabel, formatSubtypeLabel } from '../utils/textUtils.jsx';
-import { getEntitySubtypes, SUBSUMED_ENTITY_TYPES } from '../utils/entitySubtypes.js';
+import {
+  getEntitySubtypes,
+  getEntityLeafSubtypes,
+  getEntitySubtypeCount,
+  SUBSUMED_ENTITY_TYPES,
+} from '../utils/entitySubtypes.js';
 
 /**
  * Every span in the passage on screen, as a working list. It sits beside the
@@ -34,7 +39,7 @@ function resolveInitialExpandedParent(label) {
   if (!label) return null;
   if (getEntitySubtypes(label).length > 0) return label;
   for (const parent of VISIBLE_TOP_LEVEL_TYPES) {
-    if (getEntitySubtypes(parent).some((s) => s.legacyLabel === label)) {
+    if (getEntityLeafSubtypes(parent).some((s) => s.legacyLabel === label || s.name === label)) {
       return parent;
     }
   }
@@ -85,22 +90,52 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
     return VISIBLE_TOP_LEVEL_TYPES.map((type) => {
       const formatted = formatEntityLabel(type);
       const allSubtypes = getEntitySubtypes(type);
+      const totalLeaves = getEntitySubtypeCount(type);
       if (!trimmed) {
-        return { type, formatted, subtypes: allSubtypes, forceExpand: false };
+        return { type, formatted, subtypes: allSubtypes, leafCount: totalLeaves, forceExpand: false };
       }
       const parentMatches =
         formatted.toLowerCase().includes(trimmed) || type.toLowerCase().includes(trimmed);
-      const matchingSubtypes = allSubtypes.filter(
-        (s) =>
-          s.name.toLowerCase().includes(trimmed) ||
-          (s.legacyLabel && s.legacyLabel.toLowerCase().includes(trimmed)) ||
-          (s.description && s.description.toLowerCase().includes(trimmed))
-      );
+
+      const matchingSubtypes = [];
+      let matchedLeaves = 0;
+      for (const sub of allSubtypes) {
+        if (Array.isArray(sub.children) && sub.children.length > 0) {
+          const groupMatches =
+            sub.name.toLowerCase().includes(trimmed) ||
+            (sub.description && sub.description.toLowerCase().includes(trimmed));
+          const matchedChildren = groupMatches
+            ? sub.children
+            : sub.children.filter((c) => {
+                const fullName = c.fullName || `${sub.name} > ${c.name}`;
+                return (
+                  c.name.toLowerCase().includes(trimmed) ||
+                  fullName.toLowerCase().includes(trimmed) ||
+                  (c.description && c.description.toLowerCase().includes(trimmed))
+                );
+              });
+          if (matchedChildren.length > 0) {
+            matchingSubtypes.push({ ...sub, children: matchedChildren });
+            matchedLeaves += matchedChildren.length;
+          }
+        } else {
+          const hit =
+            sub.name.toLowerCase().includes(trimmed) ||
+            (sub.legacyLabel && sub.legacyLabel.toLowerCase().includes(trimmed)) ||
+            (sub.description && sub.description.toLowerCase().includes(trimmed));
+          if (hit) {
+            matchingSubtypes.push(sub);
+            matchedLeaves += 1;
+          }
+        }
+      }
+
       if (!parentMatches && matchingSubtypes.length === 0) return null;
       return {
         type,
         formatted,
         subtypes: parentMatches ? allSubtypes : matchingSubtypes,
+        leafCount: parentMatches ? totalLeaves : matchedLeaves,
         forceExpand: matchingSubtypes.length > 0,
       };
     }).filter(Boolean);
@@ -187,7 +222,7 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
             No matching entity or subcategory.
           </p>
         ) : (
-          entries.map(({ type, formatted, subtypes, forceExpand }) => {
+          entries.map(({ type, formatted, subtypes, leafCount, forceExpand }) => {
             const color = getEntityColorStyle(type);
             const hasSubtypes = subtypes.length > 0;
             const isExpanded = forceExpand || expandedParent === type;
@@ -231,7 +266,7 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
                       }}
                       className="flex shrink-0 items-center gap-1 border-l border-rule/50 px-2 text-[10.5px] font-mono tabular-nums text-ink-faint transition-colors hover:bg-paper hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink"
                     >
-                      <span>{subtypes.length}</span>
+                      <span>{leafCount}</span>
                       {isExpanded ? (
                         <ChevronDown className="h-3 w-3" />
                       ) : (
@@ -244,6 +279,50 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
                 {hasSubtypes && isExpanded && (
                   <div className="bg-paper/45 pb-1 pl-5 pr-1.5 pt-0.5">
                     {subtypes.map((sub) => {
+                      if (Array.isArray(sub.children) && sub.children.length > 0) {
+                        return (
+                          <div key={sub.name} role="group" aria-label={sub.name} className="py-0.5">
+                            <div className="flex items-baseline justify-between gap-2 px-2 py-0.5">
+                              <span className="text-[10.5px] font-medium text-ink-soft">
+                                {formatSubtypeLabel(sub.name)}
+                              </span>
+                              <span className="font-mono text-[10px] tabular-nums text-ink-faint">
+                                {sub.children.length}
+                              </span>
+                            </div>
+                            <div className="ml-2 border-l border-rule pl-1.5">
+                              {sub.children.map((child) => {
+                                const fullName = child.fullName || `${sub.name} > ${child.name}`;
+                                const isCurrentSub =
+                                  span.label === type && span.subtype === fullName;
+                                return (
+                                  <button
+                                    key={fullName}
+                                    type="button"
+                                    role="option"
+                                    aria-selected={isCurrentSub}
+                                    data-picker-subtype={`${type}::${fullName}`}
+                                    title={child.description}
+                                    onClick={() => onPick(type, fullName)}
+                                    className={`flex w-full items-start gap-1.5 rounded px-2 py-1 text-left text-[11.5px] leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink ${
+                                      isCurrentSub
+                                        ? 'bg-sheet font-medium text-ink shadow-2xs ring-1 ring-rule'
+                                        : 'text-ink-soft hover:bg-sheet hover:text-ink'
+                                    }`}
+                                  >
+                                    <span className="min-w-0 flex-1 break-words">
+                                      {formatSubtypeLabel(child.name)}
+                                    </span>
+                                    {isCurrentSub && (
+                                      <Check className="h-3 w-3 shrink-0 text-ink" aria-hidden="true" />
+                                    )}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        );
+                      }
                       const isCurrentSub =
                         span.label === type && span.subtype === sub.name;
                       return (

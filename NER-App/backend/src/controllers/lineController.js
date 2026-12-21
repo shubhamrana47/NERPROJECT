@@ -61,6 +61,11 @@ exports.saveLineEntities = async (req, res, next) => {
       const ent = {
         text: String(e.text || '').trim(),
         label: String(e.label || '').trim(),
+        subtype: e.subtype ? String(e.subtype).trim() : undefined,
+        attributes:
+          e.attributes && typeof e.attributes === 'object' && !Array.isArray(e.attributes)
+            ? e.attributes
+            : undefined,
         start: Number(e.start),
         end: Number(e.end),
         confidence: e.confidence !== undefined ? Number(e.confidence) : 1.0,

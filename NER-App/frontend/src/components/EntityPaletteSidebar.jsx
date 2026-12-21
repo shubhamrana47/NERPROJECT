@@ -11,12 +11,20 @@ import {
   formatSubtypeLabel,
   getTopWordsBySubtype,
 } from '../utils/textUtils.jsx';
-import { getEntitySubtypes, SUBSUMED_ENTITY_TYPES } from '../utils/entitySubtypes.js';
+import {
+  getEntitySubtypes,
+  getEntityLeafSubtypes,
+  getEntitySubtypeCount,
+  SUBSUMED_ENTITY_TYPES,
+} from '../utils/entitySubtypes.js';
 import {
   getAllowedAttributes,
   getAttributeDefinition,
+  getAttributeOptions,
   isValidAttributeValue,
   parseAttributeValue,
+  parseFlagTextValue,
+  formatFlagTextValue,
   formatAttributeLabel,
   formatAttributeOption,
   cleanAttributes,
@@ -36,6 +44,7 @@ function EntityCard({
   armed,
   isCurrent = false,
   subtypes,
+  subtypeCount,
   isOpen,
   onPick,
   onHover,
@@ -45,6 +54,7 @@ function EntityCard({
   const formatted = formatEntityLabel(type);
   const desc = ENTITY_DESCRIPTIONS[type] || '';
   const hasSubtypes = subtypes.length > 0;
+  const leafCount = subtypeCount ?? subtypes.length;
 
   if (!hasSubtypes) {
     return (
@@ -167,7 +177,7 @@ function EntityCard({
         data-subtype-toggle={type}
         aria-haspopup="listbox"
         aria-expanded={isOpen}
-        aria-label={`Show subcategories for ${formatted} (${subtypes.length})`}
+        aria-label={`Show subcategories for ${formatted} (${leafCount})`}
         onClick={(e) => {
           e.stopPropagation();
           const cardRect = e.currentTarget.parentElement.getBoundingClientRect();
@@ -189,27 +199,55 @@ function EntityCard({
 
 /**
  * Single optional attribute control rendered inside the Attributes tab.
- * - Enum attributes render as strict fixed-option dropdowns.
- * - Numeric attributes (value, min, max) render as validated numeric/ratio inputs.
+ * - Enum attributes (incl. months) render as fixed-option dropdowns scoped to
+ *   the active entity/subtype when applicable.
+ * - numeric_percent (concentration) and numeric_unit (days_after_sowing) render
+ *   as validated text inputs with inline accessible hints on invalid blur.
+ * - flag_text (substitution_rule) renders a full-width flag dropdown plus a
+ *   conditional free-text detail input when "has substitution rule" is active.
  * Hovering or focusing the attribute name displays its description from
- * Attributes table.docx.
+ * Attributes_Table_Formatted.docx.
  */
-function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltipVisible = false }) {
+function AttributeField({
+  attrKey,
+  def,
+  entityType,
+  subtype,
+  value,
+  onChange,
+  onHoverLabel,
+  isTooltipVisible = false,
+}) {
   const label = formatAttributeLabel(attrKey);
   const id = `attr-field-${attrKey}`;
-  const isNumeric = def?.kind === 'number' || def?.kind === 'numeric_or_ratio';
+  const isTextValidated = def?.kind === 'numeric_percent' || def?.kind === 'numeric_unit';
+  const isFlagText = def?.kind === 'flag_text';
 
-  const presetValues = Array.isArray(def?.values) ? def.values : [];
-  const hasValidValue = isValidAttributeValue(attrKey, value);
+  const presetValues = useMemo(
+    () => (def?.kind === 'enum' ? getAttributeOptions(attrKey, entityType, subtype) : []),
+    [def?.kind, attrKey, entityType, subtype]
+  );
+  const hasValidValue = isValidAttributeValue(attrKey, value, entityType, subtype);
   const selectedValue = hasValidValue ? String(value) : '';
+  const parsedFlagText = useMemo(
+    () => (isFlagText ? parseFlagTextValue(selectedValue) : { flag: '', detail: '' }),
+    [isFlagText, selectedValue]
+  );
 
   const [draft, setDraft] = useState(selectedValue);
+  const [detailDraft, setDetailDraft] = useState(parsedFlagText.detail);
   const [invalidHint, setInvalidHint] = useState('');
 
   useEffect(() => {
     setDraft(selectedValue);
     setInvalidHint('');
-  }, [selectedValue, attrKey]);
+  }, [selectedValue, attrKey, entityType, subtype]);
+
+  useEffect(() => {
+    if (isFlagText) {
+      setDetailDraft(parsedFlagText.detail);
+    }
+  }, [isFlagText, parsedFlagText.detail, attrKey]);
 
   const controlClass =
     'w-full min-w-0 rounded-md border border-rule bg-sheet px-2 py-1.5 text-[12px] text-ink placeholder:text-ink-faint transition-colors focus:border-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink';
@@ -227,7 +265,7 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
     onHoverLabel?.(null);
   };
 
-  const handleNumericChange = (e) => {
+  const handleTextValidatedChange = (e) => {
     const next = e.target.value;
     setDraft(next);
     const trimmed = next.trim();
@@ -236,23 +274,23 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
       onChange(attrKey, undefined);
       return;
     }
-    if (isValidAttributeValue(attrKey, trimmed)) {
+    if (isValidAttributeValue(attrKey, trimmed, entityType, subtype)) {
       setInvalidHint('');
-      onChange(attrKey, parseAttributeValue(attrKey, trimmed));
+      onChange(attrKey, parseAttributeValue(attrKey, trimmed, entityType, subtype));
     }
   };
 
-  const handleNumericBlur = () => {
+  const handleTextValidatedBlur = () => {
     const trimmed = draft.trim();
     if (!trimmed) {
       setInvalidHint('');
       return;
     }
-    if (!isValidAttributeValue(attrKey, trimmed)) {
+    if (!isValidAttributeValue(attrKey, trimmed, entityType, subtype)) {
       setInvalidHint(
-        def?.kind === 'numeric_or_ratio'
-          ? 'Enter a number (e.g. 55) or ratio (e.g. 13:0:45).'
-          : 'Enter a number (e.g. 10 or 1.5).'
+        def?.kind === 'numeric_percent'
+          ? 'Enter a number or percentage (e.g. 18.5, 480, or 39%).'
+          : 'Enter a number or range with unit (e.g. 30–35 days or 3 weeks).'
       );
     } else {
       setInvalidHint('');
@@ -260,7 +298,7 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
   };
 
   return (
-    <div className="min-w-0 space-y-1">
+    <div className={`min-w-0 space-y-1 ${isFlagText ? 'col-span-2' : ''}`}>
       <div className="flex items-center justify-between gap-1.5">
         <label
           htmlFor={id}
@@ -275,11 +313,12 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
         >
           {label}
         </label>
-        {(hasValidValue || (isNumeric && draft !== '')) && (
+        {(hasValidValue || (isTextValidated && draft !== '')) && (
           <button
             type="button"
             onClick={() => {
               setDraft('');
+              setDetailDraft('');
               setInvalidHint('');
               onChange(attrKey, undefined);
             }}
@@ -290,19 +329,19 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
         )}
       </div>
 
-      {isNumeric ? (
+      {isTextValidated ? (
         <>
           <input
             id={id}
             type="text"
-            inputMode={def.kind === 'number' ? 'decimal' : 'text'}
+            inputMode={def.kind === 'numeric_percent' ? 'decimal' : 'text'}
             data-attr-input={attrKey}
             data-attr-kind={def.kind}
             value={draft}
             placeholder={def.placeholder || 'Optional'}
             aria-invalid={invalidHint ? 'true' : undefined}
-            onChange={handleNumericChange}
-            onBlur={handleNumericBlur}
+            onChange={handleTextValidatedChange}
+            onBlur={handleTextValidatedBlur}
             className={`${controlClass} font-mono tabular-nums ${
               invalidHint ? 'border-hand focus:border-hand' : ''
             }`}
@@ -313,6 +352,50 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
             </p>
           )}
         </>
+      ) : isFlagText ? (
+        <div className="space-y-1.5">
+          <select
+            id={id}
+            data-attr-input={attrKey}
+            data-attr-kind="flag_text"
+            value={parsedFlagText.flag}
+            onChange={(e) => {
+              const nextFlag = e.target.value;
+              if (!nextFlag) {
+                setDetailDraft('');
+                onChange(attrKey, undefined);
+              } else if (nextFlag === 'none') {
+                setDetailDraft('');
+                onChange(attrKey, 'none');
+              } else {
+                onChange(attrKey, formatFlagTextValue(nextFlag, detailDraft));
+              }
+            }}
+            className={controlClass}
+          >
+            <option value="">None (optional)</option>
+            {(def.flagOptions || ['none', 'has substitution rule']).map((opt) => (
+              <option key={opt} value={opt}>
+                {formatAttributeOption(opt)}
+              </option>
+            ))}
+          </select>
+          {parsedFlagText.flag === 'has substitution rule' && (
+            <input
+              type="text"
+              data-attr-detail={attrKey}
+              aria-label={`${label} details`}
+              value={detailDraft}
+              placeholder={def.placeholder || 'Describe substitute nutrient and compensating dose'}
+              onChange={(e) => {
+                const nextDetail = e.target.value;
+                setDetailDraft(nextDetail);
+                onChange(attrKey, formatFlagTextValue('has substitution rule', nextDetail));
+              }}
+              className={controlClass}
+            />
+          )}
+        </div>
       ) : (
         <select
           id={id}
@@ -323,7 +406,7 @@ function AttributeField({ attrKey, def, value, onChange, onHoverLabel, isTooltip
             const next = e.target.value;
             if (!next) {
               onChange(attrKey, undefined);
-            } else if (isValidAttributeValue(attrKey, next)) {
+            } else if (isValidAttributeValue(attrKey, next, entityType, subtype)) {
               onChange(attrKey, next);
             }
           }}
@@ -492,13 +575,18 @@ export default function EntityPaletteSidebar({
     []
   );
 
-  // Alphabetically sorted matches if search is active (matches parent name or any subcategory)
+  // Alphabetically sorted matches if search is active (matches parent name, Level-1 group, or any leaf subcategory)
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return null;
     return visibleEntityTypes.filter((t) => {
       if (formatEntityLabel(t).toLowerCase().includes(q)) return true;
-      return getEntitySubtypes(t).some((sub) => sub.name.toLowerCase().includes(q));
+      return getEntityLeafSubtypes(t).some(
+        (sub) =>
+          sub.name.toLowerCase().includes(q) ||
+          sub.fullName.toLowerCase().includes(q) ||
+          (sub.parentGroup && sub.parentGroup.toLowerCase().includes(q))
+      );
     });
   }, [search, visibleEntityTypes]);
 
@@ -587,6 +675,7 @@ export default function EntityPaletteSidebar({
   };
 
   const openSubtypes = openDropdown ? getEntitySubtypes(openDropdown.type) : [];
+  const openLeafCount = openDropdown ? getEntitySubtypeCount(openDropdown.type) : 0;
   const openColor = openDropdown ? getEntityColorStyle(openDropdown.type) : null;
 
   // Compute viewport-safe position for the subcategory dropdown popover
@@ -595,14 +684,15 @@ export default function EntityPaletteSidebar({
     const vw = typeof window !== 'undefined' ? window.innerWidth : 1280;
     const vh = typeof window !== 'undefined' ? window.innerHeight : 800;
     const width = Math.min(310, Math.max(240, vw - 24));
-    const estimatedHeight = Math.min(340, 40 + openSubtypes.length * 36);
+    const groupHeaderCount = openSubtypes.filter((s) => Array.isArray(s.children) && s.children.length > 0).length;
+    const estimatedHeight = Math.min(360, 40 + (openLeafCount + groupHeaderCount) * 34);
     const left = Math.max(12, Math.min(vw - width - 12, openDropdown.rect.left));
     const spaceBelow = vh - openDropdown.rect.bottom - 12;
     const openUpward = spaceBelow < estimatedHeight && openDropdown.rect.top > estimatedHeight;
     return openUpward
       ? { left, top: openDropdown.rect.top - 4, transform: 'translateY(-100%)', width }
       : { left, top: openDropdown.rect.bottom + 4, width };
-  }, [openDropdown, openSubtypes.length]);
+  }, [openDropdown, openSubtypes, openLeafCount]);
 
   const renderCard = (type) => (
     <EntityCard
@@ -613,6 +703,7 @@ export default function EntityPaletteSidebar({
       armed={armed}
       isCurrent={!selectedSpan && hasTargetEntity && targetEntity.label === type}
       subtypes={getEntitySubtypes(type)}
+      subtypeCount={getEntitySubtypeCount(type)}
       isOpen={openDropdown?.type === type}
       onPick={handlePick}
       onHover={(info) => {
@@ -689,36 +780,92 @@ export default function EntityPaletteSidebar({
               </span>
             </div>
             <span className="shrink-0 font-mono text-[10px] text-slate-500">
-              {openSubtypes.length}
+              {openLeafCount}
             </span>
           </div>
 
           <div className="divide-y divide-slate-100 py-0.5">
-            {openSubtypes.map((sub) => (
-              <button
-                key={sub.name}
-                type="button"
-                role="option"
-                onClick={() => handlePick(openDropdown.type, sub.name)}
-                onMouseEnter={(e) =>
-                  setHoveredSubtype({
-                    parent: openDropdown.type,
-                    name: sub.name,
-                    desc: sub.description || '',
-                    rect: e.currentTarget.getBoundingClientRect(),
-                  })
-                }
-                onMouseLeave={() => setHoveredSubtype(null)}
-                aria-label={
-                  sub.description
-                    ? `${formatSubtypeLabel(sub.name)}: ${sub.description}`
-                    : formatSubtypeLabel(sub.name)
-                }
-                className="flex w-full items-start px-2.5 py-1.5 text-left text-[12px] font-medium leading-snug text-slate-800 transition-colors hover:bg-slate-50 hover:text-black focus-visible:bg-slate-100 focus-visible:outline-none"
-              >
-                <span className="min-w-0 flex-1 break-words">{formatSubtypeLabel(sub.name)}</span>
-              </button>
-            ))}
+            {openSubtypes.map((sub) => {
+              if (Array.isArray(sub.children) && sub.children.length > 0) {
+                return (
+                  <div
+                    key={sub.name}
+                    role="group"
+                    aria-label={sub.name}
+                    data-subtype-group={sub.name}
+                    className="py-1"
+                  >
+                    <div className="flex items-baseline justify-between gap-2 px-2.5 pb-1 pt-0.5">
+                      <span className="text-[11px] font-medium text-ink-soft">
+                        {formatSubtypeLabel(sub.name)}
+                      </span>
+                      <span className="font-mono text-[10px] tabular-nums text-ink-faint">
+                        {sub.children.length}
+                      </span>
+                    </div>
+                    <div className="ml-3 border-l border-rule pl-1.5">
+                      {sub.children.map((child) => {
+                        const fullName = child.fullName || `${sub.name} > ${child.name}`;
+                        return (
+                          <button
+                            key={fullName}
+                            type="button"
+                            role="option"
+                            data-subtype-option={fullName}
+                            onClick={() => handlePick(openDropdown.type, fullName)}
+                            onMouseEnter={(e) =>
+                              setHoveredSubtype({
+                                parent: openDropdown.type,
+                                name: fullName,
+                                desc: child.description || '',
+                                rect: e.currentTarget.getBoundingClientRect(),
+                              })
+                            }
+                            onMouseLeave={() => setHoveredSubtype(null)}
+                            aria-label={
+                              child.description
+                                ? `${formatSubtypeLabel(fullName)}: ${child.description}`
+                                : formatSubtypeLabel(fullName)
+                            }
+                            className="flex w-full items-start rounded-r px-2 py-1 text-left text-[12px] font-medium leading-snug text-slate-800 transition-colors hover:bg-slate-50 hover:text-black focus-visible:bg-slate-100 focus-visible:outline-none"
+                          >
+                            <span className="min-w-0 flex-1 break-words">
+                              {formatSubtypeLabel(child.name)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <button
+                  key={sub.name}
+                  type="button"
+                  role="option"
+                  data-subtype-option={sub.name}
+                  onClick={() => handlePick(openDropdown.type, sub.name)}
+                  onMouseEnter={(e) =>
+                    setHoveredSubtype({
+                      parent: openDropdown.type,
+                      name: sub.name,
+                      desc: sub.description || '',
+                      rect: e.currentTarget.getBoundingClientRect(),
+                    })
+                  }
+                  onMouseLeave={() => setHoveredSubtype(null)}
+                  aria-label={
+                    sub.description
+                      ? `${formatSubtypeLabel(sub.name)}: ${sub.description}`
+                      : formatSubtypeLabel(sub.name)
+                  }
+                  className="flex w-full items-start px-2.5 py-1.5 text-left text-[12px] font-medium leading-snug text-slate-800 transition-colors hover:bg-slate-50 hover:text-black focus-visible:bg-slate-100 focus-visible:outline-none"
+                >
+                  <span className="min-w-0 flex-1 break-words">{formatSubtypeLabel(sub.name)}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
@@ -1022,9 +1169,11 @@ export default function EntityPaletteSidebar({
                 if (!def) return null;
                 return (
                   <AttributeField
-                    key={`${targetEntity._id || `${targetEntity.start}-${targetEntity.end}`}-${attrKey}`}
+                    key={`${targetEntity._id || `${targetEntity.start}-${targetEntity.end}`}-${targetEntity.label}-${targetEntity.subtype || ''}-${attrKey}`}
                     attrKey={attrKey}
                     def={def}
+                    entityType={targetEntity.label}
+                    subtype={targetEntity.subtype}
                     value={currentAttrs[attrKey]}
                     onChange={handleAttributeChange}
                     onHoverLabel={setHoveredAttribute}

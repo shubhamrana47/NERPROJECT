@@ -1,6 +1,11 @@
 /**
- * Strictly paper-sourced Parent -> Level-1 Subcategory hierarchy and descriptions
- * synced with FINAL_ENTITY_TABLE (1).docx (red discarded entities excluded).
+ * Hierarchical Entity -> Level-1 -> Level-2 subcategory definitions and verbatim
+ * descriptions synced with FINAL_ENTITY_TABLE (1).docx (30 top-level entities,
+ * 58 entity rows: 9 hierarchical parents + 21 flat independent entities).
+ *
+ * Level-1 grouping nodes that contain Level-2 leaves (e.g., Weather > Meteorological parameters)
+ * declare a `children` array where each leaf carries both its short `name` and its canonical
+ * hierarchy path `fullName` (e.g., "Meteorological parameters > Rainfall").
  */
 
 export const ENTITY_SUBTYPES = {
@@ -80,14 +85,20 @@ export const ENTITY_SUBTYPES = {
       "description": "Other pests: a type of insect damage caused by the invasion of animals other than Insecta and Arachnida to plants."
     }
   ],
-  "Meteorological Phenomenon": [
+  "Location (LOC)": [
     {
-      "name": "Meteorological Disasters",
-      "description": "Severe Meteorological hazards affecting crop"
+      "name": "District",
+      "description": "Proper names of official administrative districts, counties, or equivalent second-level administrative subdivisions"
+    }
+  ],
+  "Measurement": [
+    {
+      "name": "Other_Quantity",
+      "description": "Other Quantity, and Measurements"
     },
     {
-      "name": "Weather Conditions",
-      "description": "Normal weather states, forecasts, sky cover, routine rainfall, humidity, and sunshine conditions."
+      "name": "Quantity",
+      "description": "Any crops, fruits, etc. quantity"
     }
   ],
   "Pesticide": [
@@ -120,10 +131,52 @@ export const ENTITY_SUBTYPES = {
       "description": "It refers to a type of substance that itself does not have a specific activity or has low activity, but can substantially improve the performance of active substances when mixed with them."
     }
   ],
-  "Symptom": [
+  "Time (TIME)": [
     {
-      "name": "Symptom",
-      "description": "Symptoms: generally refer to the pathological characteristics of plant physiology, tissue structure, and morphology caused by diseases, insect pests, nutrient deficiency, and adverse environments."
+      "name": "Season",
+      "description": "agricultural periods of the year characterized by distinct weather patterns or cropping cycles."
+    }
+  ],
+  "Weather": [
+    {
+      "name": "Meteorological parameters",
+      "description": "Quantitative meteorological parameter measurements and forecast variables (CloudCover, Humidity, Rainfall, Temp, WindDirection, WindSpeed).",
+      "children": [
+        {
+          "name": "CloudCover",
+          "fullName": "Meteorological parameters > CloudCover",
+          "description": "Quantitative cloudiness / sky-cover measurements expressed in octas or percentage cloud cover. Annotate parameter cue + value + unit as one span ('Cloud Cover 0-3 Octa', 'cloud cover 5 octas'). Exclude qualitative sky states without numeric octa values ('cloudy sky', 'cloudy weather', 'clear weather' -> WeatherCondition)."
+        },
+        {
+          "name": "Humidity",
+          "fullName": "Meteorological parameters > Humidity",
+          "description": "Atmospheric / relative humidity (qualitative high humidity or numeric % RH)."
+        },
+        {
+          "name": "Rainfall",
+          "fullName": "Meteorological parameters > Rainfall",
+          "description": "Routine/forecast precipitation mentions and quantitative rainfall measurements. Exclude extreme 'heavy rains' (Natural_Disaster), climate zone 'arid and semi-arid', and spray tank water (MeasurementValue)."
+        },
+        {
+          "name": "Temp",
+          "fullName": "Meteorological parameters > Temp",
+          "description": "Quantitative air temperature values, thresholds, and ranges. Exclude soil temperature and accumulated GDD heat sums."
+        },
+        {
+          "name": "WindDirection",
+          "fullName": "Meteorological parameters > WindDirection",
+          "description": "Routine/forecast wind bearing angles (compass degrees ° / Degree) and cardinal/intercardinal wind directions (westerly, easterly, north-westerly, NW). Annotate cue + bearing as one span ('Wind Direction 318°-340°', 'westerly winds'). In combined phrases ('westerly winds at 10 kmph'), split direction -> WindDirection and velocity -> WindSpeed. Exclude wind speed (WindSpeed) and air temperature degrees (°C -> Temp)."
+        },
+        {
+          "name": "WindSpeed",
+          "fullName": "Meteorological parameters > WindSpeed",
+          "description": "Routine/forecast quantitative wind velocity values and ranges (kmph, km/h, m/s, knots). Annotate parameter cue + value + unit as one span ('Wind Speed 5-12 kmph', 'wind speed 2 km/h'). Exclude wind direction bearings (WindDirection) and severe crop-damaging wind hazards ('gusty winds', 'squall', 'cyclone' -> Natural_Disaster; if paired with a speed like 'gusty winds 40 kmph', split hazard -> Natural_Disaster and speed -> WindSpeed)."
+        }
+      ]
+    },
+    {
+      "name": "WeatherCondition",
+      "description": "Qualitative general atmospheric/sky states and routine weather forecast descriptions (no numeric parameter values, no severe hazards)."
     }
   ]
 };
@@ -138,8 +191,8 @@ export const INDEPENDENT_ENTITIES = {
   "Agricultural machinery (AGEQ)": {
     "description": "Agricultural machinery, implements, sprayers, traps, and water-pumping equipment."
   },
-  "Agricultural technologies (AGTE)": {
-    "description": "Agronomic, cultivation, fertilization, pest-control, and processing techniques."
+  "CropGrowthStage": {
+    "description": "Crop growth stages and phenological/developmental phases."
   },
   "Cultivar (CUL)": {
     "description": "Specific crop varieties, cultivars, or numbered breeding lines."
@@ -147,14 +200,14 @@ export const INDEPENDENT_ENTITIES = {
   "Field_Area": {
     "description": "Any field area for cultivation"
   },
-  "Hydrological phenomena (HYDPH)": {
-    "description": "Regular hydrological events and water hazards/disasters in one category (Sec. 2.4 applies the meteorology principle to hydrology). In the data this covers waterlogging, flooding, excess water, flood irrigation and transpiration."
-  },
-  "Location (LOC)": {
-    "description": "Named geographic regions and places. Imprecise agricultural areas such as \"soybean area\" or \"Mulberry Garden\" are excluded (Sec. 2.4)."
+  "Management Action": {
+    "description": "Agronomic, cultivation, fertilization, pest-control, and processing techniques."
   },
   "Money": {
     "description": "Any currency, money amount"
+  },
+  "Natural_Disaster": {
+    "description": "Extreme crop-damaging meteorological events and anomalous multi-day dry/wet spells. Tightened from AgriNER to exclude non-advisory 'fodder deficits', 'climate change', and 'global warming'. Exclude agency alert words (WeatherWarning) and surface flooding (HYDPH)."
   },
   "Organization (ORG)": {
     "description": "Named institutions, research institutes, companies, and political/social organizations (many added via the 504 public-NER sentences)."
@@ -162,14 +215,8 @@ export const INDEPENDENT_ENTITIES = {
   "Other organisms (OTHER)": {
     "description": "Non-agricultural wild flora/fauna (merged per Sec. 2.2) and taxonomic ranks such as Order, Family and Genus (per Sec. 2.4). The data also includes ranks such as subphylum."
   },
-  "Other_Quantity": {
-    "description": "Other Quantity, and Measurements"
-  },
-  "Part (PART)": {
+  "Part": {
     "description": "Anatomical parts or organs of plants (and pests/organisms)."
-  },
-  "Period (PER)": {
-    "description": "Crop growth stages and phenological/developmental phases."
   },
   "Person": {
     "description": "Names of Persons, farmers, etc."
@@ -177,32 +224,70 @@ export const INDEPENDENT_ENTITIES = {
   "Products (PRO)": {
     "description": "Processed, harvested, or derived agricultural, aquatic, or forage commodities."
   },
-  "Quantity": {
-    "description": "Any crops, fruits, etc. quantity"
+  "SeedOrPlantingMaterial": {
+    "description": "Propagation materials used to establish crops. Guard: exclude fodder 'First cutting' / '2 cuttings'"
   },
-  "Soil": {
-    "description": "Soil types, soil properties, soil fertility, soil health, and soil moisture conditions relevant to crop cultivation."
+  "Soil types (SOIL)": {
+    "description": "Soil texture, classification, pH, and fertility properties."
   },
-  "Temperature (TEMP)": {
-    "description": "Quantitative temperature values, thresholds, and ranges (accumulated heat, crop growth/storage limits)."
+  "SoilNutrientElements": {
+    "description": "Soil nutrient elements only indicate words such as nitrogen, phosphorus, potassium, and trace elements."
   },
-  "Time (TIME)": {
-    "description": "Calendar months, dates, dekads, seasons, durations, and relative time expressions."
+  "Symptom": {
+    "description": "Symptoms: generally refer to the pathological characteristics of plant physiology, tissue structure, and morphology caused by diseases, insect pests, nutrient deficiency, and adverse environments."
   },
   "Water bodies (WATBO)": {
     "description": "Specific surface/subsurface water bodies and aquatic habitats. A bare generic \"freshwater\" is not treated as an entity mention (implied by the error analysis in Sec. 4.4, not stated as a rule)."
+  },
+  "WeatherWarning": {
+    "description": "Official IMD or agency bulletin warning, alert, or color-coded advisory label for hazardous weather. MUST contain an explicit warning/alert/watch cue or IMD color-code ('warning', 'alert', 'No Warning', 'yellow/orange/red warning'). Strictly exclude bare physical hazards without warning cues ('cold wave', 'dense fog', 'frost', 'thunderstorm' -> Natural_Disaster) and plant color signs ('yellow stripes' -> Symptom)."
   },
   "Weed": {
     "description": "Names of weeds"
   }
 };
 
-/** No entities from FINAL_ENTITY_TABLE.docx are hidden/subsumed. */
+/** No entities from FINAL_ENTITY_TABLE (1).docx are hidden/subsumed. */
 export const SUBSUMED_ENTITY_TYPES = new Set();
 
 export function getEntitySubtypes(entityType) {
   if (!entityType) return [];
   return ENTITY_SUBTYPES[entityType] || [];
+}
+
+/**
+ * Returns every selectable leaf subcategory for an entity type, flattening any
+ * Level-1 group nodes (e.g., Weather > Meteorological parameters > Rainfall)
+ * into `{ name, fullName, parentGroup?, description }`.
+ */
+export function getEntityLeafSubtypes(entityType) {
+  const entries = getEntitySubtypes(entityType);
+  const leaves = [];
+  for (const entry of entries) {
+    if (Array.isArray(entry.children) && entry.children.length > 0) {
+      for (const child of entry.children) {
+        leaves.push({
+          ...child,
+          fullName: child.fullName || `${entry.name} > ${child.name}`,
+          parentGroup: entry.name,
+        });
+      }
+    } else {
+      leaves.push({
+        ...entry,
+        fullName: entry.fullName || entry.name,
+        parentGroup: null,
+      });
+    }
+  }
+  return leaves;
+}
+
+/**
+ * Total count of selectable leaf subcategories under an entity type.
+ */
+export function getEntitySubtypeCount(entityType) {
+  return getEntityLeafSubtypes(entityType).length;
 }
 
 export function hasEntitySubtypes(entityType) {
