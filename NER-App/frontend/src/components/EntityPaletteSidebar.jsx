@@ -237,14 +237,15 @@ function EntityCard({
 
 /**
  * Single optional attribute control rendered inside the Attributes tab.
- * - Enum attributes (incl. months) render as fixed-option dropdowns scoped to
- *   the active entity/subtype when applicable.
- * - numeric_percent (concentration) and numeric_unit (days_after_sowing) render
- *   as validated text inputs with inline accessible hints on invalid blur.
+ * - Enum attributes render as fixed-option dropdowns scoped to the active
+ *   entity/subtype when applicable.
+ * - number (min, max), numeric_or_ratio (value), and numeric_percent
+ *   (concentration) render as validated text inputs with inline accessible
+ *   hints on invalid blur.
  * - flag_text (substitution_rule) renders a full-width flag dropdown plus a
- *   conditional free-text detail input when "has substitution rule" is active.
- * Hovering or focusing the attribute name displays its description from
- * Attributes_Table_Formatted.docx.
+ *   conditional free-text detail input when "has_substitution_rule" is active.
+ * Hovering or focusing the attribute name displays its description (Meaning)
+ * from Attributes_Table_Merged.docx.
  */
 function AttributeField({
   attrKey,
@@ -258,7 +259,10 @@ function AttributeField({
 }) {
   const label = formatAttributeLabel(attrKey);
   const id = `attr-field-${attrKey}`;
-  const isTextValidated = def?.kind === 'numeric_percent' || def?.kind === 'numeric_unit';
+  const isTextValidated =
+    def?.kind === 'number' ||
+    def?.kind === 'numeric_or_ratio' ||
+    def?.kind === 'numeric_percent';
   const isFlagText = def?.kind === 'flag_text';
 
   const presetValues = useMemo(
@@ -328,7 +332,9 @@ function AttributeField({
       setInvalidHint(
         def?.kind === 'numeric_percent'
           ? 'Enter a number or percentage (e.g. 18.5, 480, or 39%).'
-          : 'Enter a number or range with unit (e.g. 30–35 days or 3 weeks).'
+          : def?.kind === 'numeric_or_ratio'
+            ? 'Enter a number (e.g. 55, 1.5) or ratio (e.g. 13:0:45).'
+            : 'Enter a valid number (e.g. 10, 25.5, or -4).'
       );
     } else {
       setInvalidHint('');
@@ -372,7 +378,9 @@ function AttributeField({
           <input
             id={id}
             type="text"
-            inputMode={def.kind === 'numeric_percent' ? 'decimal' : 'text'}
+            inputMode={
+              def.kind === 'number' || def.kind === 'numeric_percent' ? 'decimal' : 'text'
+            }
             data-attr-input={attrKey}
             data-attr-kind={def.kind}
             value={draft}
@@ -412,13 +420,13 @@ function AttributeField({
             className={controlClass}
           >
             <option value="">None (optional)</option>
-            {(def.flagOptions || ['none', 'has substitution rule']).map((opt) => (
+            {(def.flagOptions || ['none', 'has_substitution_rule']).map((opt) => (
               <option key={opt} value={opt}>
                 {formatAttributeOption(opt)}
               </option>
             ))}
           </select>
-          {parsedFlagText.flag === 'has substitution rule' && (
+          {parsedFlagText.flag === 'has_substitution_rule' && (
             <input
               type="text"
               data-attr-detail={attrKey}
@@ -428,7 +436,7 @@ function AttributeField({
               onChange={(e) => {
                 const nextDetail = e.target.value;
                 setDetailDraft(nextDetail);
-                onChange(attrKey, formatFlagTextValue('has substitution rule', nextDetail));
+                onChange(attrKey, formatFlagTextValue('has_substitution_rule', nextDetail));
               }}
               className={controlClass}
             />

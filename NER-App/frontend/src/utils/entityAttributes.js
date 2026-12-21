@@ -1,390 +1,147 @@
 /**
- * Entity attribute schema synced verbatim with Attributes_Table_Formatted.docx (67 attributes)
- * and aligned with the 3-level entity hierarchy in FINAL_ENTITY_TABLE (1).docx (30 active entities).
+ * Entity attribute schema synced verbatim with Attributes_Table_Merged.docx (43 mandatory
+ * advisory attributes) and aligned with the 3-level entity hierarchy in
+ * FINAL_ENTITY_TABLE (1).docx (30 active entities).
  *
  * Attributes are optional key-value metadata attached to tagged entity spans:
- * - 64 attributes use fixed dropdown option lists (kind: "enum", incl. months dropdown).
- * - 1 attribute uses numeric / percentage input (concentration: "numeric_percent").
- * - 1 attribute uses numeric / range + time-unit input (days_after_sowing: "numeric_unit").
+ * - 38 attributes use fixed dropdown option lists (kind: "enum").
+ * - 1 attribute accepts numeric float or colon-delimited ratio input (value: "numeric_or_ratio").
+ * - 2 attributes accept numeric float input (min, max: "number").
+ * - 1 attribute accepts numeric / percentage input (concentration: "numeric_percent").
  * - 1 attribute uses flag + optional free-text detail (substitution_rule: "flag_text").
  * Each attribute carries its description (Meaning) for hover tooltips and entity/subtype-scoped
  * option lists where applicable (valuesByTarget).
  */
 
+const NUMERIC_PATTERN = /^-?\d+(?:\.\d+)?$/;
+const RATIO_PATTERN = /^\d+(?:\.\d+)?(?::\d+(?:\.\d+)?)+$/;
 const NUMERIC_PERCENT_PATTERN = /^\d+(?:\.\d+)?%?$/;
-const NUMERIC_UNIT_PATTERN = /^\d+(?:\.\d+)?(?:\s*[-–]\s*\d+(?:\.\d+)?)?\s+(?:day|days|week|weeks|month|months|DAS)$/i;
-const FLAG_TEXT_PREFIX = 'has substitution rule';
+const FLAG_TEXT_PREFIX = 'has_substitution_rule';
+const LEGACY_FLAG_TEXT_PREFIX = 'has substitution rule';
 
 export const ATTRIBUTE_DEFINITIONS = {
-  "sky_condition": {
+  "intensity": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Standard IMD 5-tier cloud/sky cover classification measured in octas (0 to >7), distinguishing routine sky state from qualitative weather descriptions.",
-    "label": "Sky Condition / Sky Class",
+    "description": "Qualitative physical strength, level, or depth of a weather event, natural disaster, or management action (numeric depths stay on Measurement > Other_Quantity; soil texture stays on Soil types (SOIL) via soil_property).",
     "values": [
-      "Clear sky (0 octa)",
-      "Mainly clear (1–2 octa)",
-      "Partly cloudy (3–4 octa)",
-      "Generally cloudy (5–7 octa)",
-      "Cloudy (>7 octa)"
+      "very_light",
+      "light",
+      "moderate",
+      "heavy",
+      "very_heavy",
+      "extremely_heavy",
+      "deep",
+      "high",
+      "low"
     ],
     "examples": [
-      "[Mainly clear / Partly cloudy] \"Cloud Cover 0-3 Octa\" (IMD Ludhiana Bulletin, 2025-12-05 / 2025-12-09)",
-      "[Generally cloudy] \"cloud cover 5 octas\" (IMD Bulletin / IMD Forecasting & Warning SOP 2021)",
-      "[note] Zero octa mentions in the 323 Punjab text passages; populated from paired IMD bulletins / SOP."
+      "[light] \"Apply light irrigation at regular interval\" (PUN-0016); \"if frost occurs, apply light irrigation\" (PUN-0135)",
+      "[deep] \"Avoid deep hoeing to prevent injuries to the trunk bark\" (PUN-0249)",
+      "[heavy / high] \"After heavy rains, the excess water should be drained\" (PUN-0075); \"If high humidity and cloudy weather persists\" (PUN-0123)"
     ]
   },
-  "observation_status": {
+  "severity": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Temporal data perspective indicating whether a weather condition or meteorological parameter is real-time recorded (Observed), long-term climatology (Normal), or predicted (Forecast).",
+    "description": "Seriousness of crop/part/seedling damage, pest/weed infestation, disease infection, symptom, natural disaster, or weather warning (distinct from event magnitude on intensity).",
     "values": [
-      "Observed",
-      "Normal",
-      "Forecast"
+      "mild",
+      "moderate",
+      "severe"
     ],
-    "valuesByTarget": {
-      "Weather::Meteorological parameters > CloudCover": [
-        "Observed",
-        "Forecast"
-      ],
-      "Weather::WeatherCondition": [
-        "Observed",
-        "Normal",
-        "Forecast"
-      ],
-      "Weather::Meteorological parameters > Rainfall": [
-        "Observed",
-        "Normal",
-        "Forecast"
-      ],
-      "Weather::Meteorological parameters > Humidity": [
-        "Observed",
-        "Normal",
-        "Forecast"
-      ],
-      "Weather::Meteorological parameters > Temp": [
-        "Observed",
-        "Normal",
-        "Forecast"
-      ],
-      "Weather::Meteorological parameters > WindSpeed": [
-        "Observed",
-        "Normal",
-        "Forecast"
-      ]
-    },
     "examples": [
-      "[Forecast] \"as dry and cold weather expected in coming 4-5 days\" (PUN-0003); \"rainfall is expected in next 3-4 days\" (PUN-0064)",
-      "[Observed] \"Prevailing weather is favourable for false smut\" (PUN-0071); Daily gridded Rainfall/TMax/TMin (IMD DCWC Manual, p. 3)",
-      "[Normal] Weekly Normal Weather Data table: Max/Min/Avg Temp, Rainfall, Humidity % (IMD DCWC Manual, p. 12)"
+      "[moderate / severe] \"in case of moderate to severe damage\" (PUN-0085); \"causes severe damage during July-August\" (PUN-0156)",
+      "[severe] \"in case of severe infection only\" (PUN-0249); \"crop may be totally denuded due to severe attack\" (PUN-0223)"
     ]
   },
-  "forecast_horizon": {
+  "certainty": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Look-ahead validity window of a weather condition forecast stated in crop advisories or IMD DCWC outputs (7-day MME weather/pest forecast; 10-day phenology forecast).",
+    "description": "Forecast or occurrence status of a weather condition, meteorological parameter, natural disaster, weather warning, or pest/disease/symptom risk (distinguishes forecasted/possible risks from observed outbreaks).",
     "values": [
-      "next 2–3 days",
-      "next 3–4 days",
-      "next 4–5 days",
-      "coming days",
-      "during the period",
-      "next 7 days",
-      "next 10 days"
+      "confirmed",
+      "observed",
+      "expected",
+      "likely",
+      "possible",
+      "unlikely"
     ],
     "examples": [
-      "[next 2–3 / 3–4 / 4–5 days] \"dry weather is expected in the coming 2-3 days\" (PUN-0033); \"possible rainy weather during next 3-4 days\" (PUN-0045); \"dry and cold weather expected in coming 4-5 days\" (PUN-0003)",
-      "[coming days / during the period] \"As rainfall is expected in coming days\" (PUN-0174); \"possible dry weather during the period\" (PUN-0009)",
-      "[next 7 / 10 days] 7-day IMD MME forecast & 10-day phenology forecast (IMD DCWC Manual, pp. 2–3)"
+      "[expected] \"as dry and cold weather expected in coming 4-5 days\" (PUN-0003)",
+      "[possible] \"damage from possible rainfall/thunderstorm/gusty winds\" (PUN-0044); \"possible dry weather\" (PUN-0009)",
+      "[observed / likely] \"Iron deficiency is observed\" (PUN-0173); \"there are chances of false smut\" (PUN-0224)"
     ]
   },
-  "favourability": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Evaluative assessment of whether prevailing or forecast weather helps or hinders a farm operation (e.g., picking) or a crop disease/pest outbreak (e.g., false smut).",
-    "values": [
-      "favourable",
-      "unfavourable",
-      "ideal",
-      "not stated"
-    ],
+  "value": {
+    "kind": "numeric_or_ratio",
+    "kindLabel": "Numeric (float / ratio string)",
+    "description": "Exact single numerical value associated with a dosage, quantity, threshold, meteorological reading (rainfall, humidity, temperature, wind, cloud cover), or monetary amount (soil measurements live on Measurement > Quantity / Other_Quantity linked via relation).",
+    "format": "Exact numeric value (e.g., 55, 1.5, 0.5, 20000) or ratio string (e.g., 13:0:45, 2:2:250)",
+    "placeholder": "e.g. 55, 1.5, or 13:0:45",
     "examples": [
-      "[favourable] \"Prevailing weather is favourable for false smut\" (PUN-0071); \"Due to favorable weather, monitor the infestation of rice leaf roller\" (PUN-0184)",
-      "[ideal] \"Weather would remain ideal for picking of mature crops during the period\" (PUN-0051)",
-      "[unfavourable] Conditions outside stage thresholds or adverse to pest development (IMD DCWC Manual, pp. 4, 10)"
+      "[55 / 1.5 / 60] \"apply 55 kg DAP... Stomp 30 EC (Pendimethalin) @ 1.5 litre... Awkira/Momiji 85 WG (Pyroxasulfone) @ 60 g\" (PUN-0001)",
+      "[0.5 / 20000] \"0.5% manganese sulphate\" (PUN-0004); \"20,000 eggs of Corcyra\" (PUN-0244)",
+      "[ratio string] \"potassium nitrate (13:0:45)\" (PUN-0092); \"Bordeaux Mixture (2:2:250)\" (PUN-0249)"
     ]
   },
-  "expression": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Distinguishes how a meteorological parameter is stated in text — qualitative phrase vs. numeric reading (Rainfall/Humidity) or compass degree bearing vs. cardinal direction (WindDirection).",
-    "values": [
-      "Qualitative mention",
-      "Quantitative value",
-      "Qualitative (e.g. high humidity)",
-      "Numeric % RH",
-      "Compass bearing (degrees)",
-      "Cardinal/intercardinal term"
-    ],
-    "valuesByTarget": {
-      "Weather::Meteorological parameters > Rainfall": [
-        "Qualitative mention",
-        "Quantitative value"
-      ],
-      "Weather::Meteorological parameters > Humidity": [
-        "Qualitative (e.g. high humidity)",
-        "Numeric % RH"
-      ],
-      "Weather::Meteorological parameters > WindDirection": [
-        "Compass bearing (degrees)",
-        "Cardinal/intercardinal term"
-      ]
-    },
+  "min": {
+    "kind": "number",
+    "kindLabel": "Numeric (float)",
+    "description": "Lower bound of a numerical range for dosages, spacing, depth, spray volume, percentages, meteorological readings, or monetary amounts (time durations and ages stay on Time (TIME)).",
+    "format": "Numeric lower bound (e.g., 10 in 10-15 cm, 25 in 25-50 kg)",
+    "placeholder": "e.g. 10 or 25.5",
     "examples": [
-      "[Qualitative] \"possible rainfall/thunderstorm/gusty winds\" (PUN-0044); \"At boot stage, if high humidity occurs\" (PUN-0219)",
-      "[Quantitative / Numeric % RH] \"Rainfall: 25.00 mm\", \"MAX HUMIDITY: 90.00 %\" (IMD DCWC Manual, p. 11); \"RH 91%\" (IMD Bulletin)",
-      "[Bearing / Cardinal] \"Wind Direction 318°-340°\" [bearing]; \"westerly winds\" [cardinal] (IMD Ludhiana Bulletin)"
+      "[10 / 20 / 25] \"plant to plant distance of 10-15 cm\" (PUN-0246); \"20-25 cm deep trenches\" (PUN-0072); \"add 25-50 kg urea\" (PUN-0075)",
+      "[80 / 85] \"in 80-100 litres of water\" (PUN-0223); \"leads to 85-90% defoliation\" (PUN-0159)"
     ]
   },
-  "intensity_class": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Official IMD 24-hour accumulated rainfall intensity class (IMD Forecasting & Warning SOP 2021, Table 1.5).",
-    "values": [
-      "Very light (trace–2.4 mm)",
-      "Light (2.5–15.5 mm)",
-      "Moderate (15.6–64.4 mm)",
-      "Heavy (64.5–115.5 mm)",
-      "Very heavy (115.6–204.4 mm)",
-      "Extremely heavy (≥204.5 mm)",
-      "Exceptionally heavy"
-    ],
+  "max": {
+    "kind": "number",
+    "kindLabel": "Numeric (float)",
+    "description": "Upper bound of a numerical range for dosages, spacing, depth, spray volume, percentages, meteorological readings, or monetary amounts (time durations and ages stay on Time (TIME)).",
+    "format": "Numeric upper bound (e.g., 15 in 10-15 cm, 50 in 25-50 kg)",
+    "placeholder": "e.g. 15 or 50",
     "examples": [
-      "[Heavy] \"After heavy rains, the excess water should be drained from the fields\" (PUN-0075)",
-      "[Quantitative bins] Very light (trace–2.4 mm) through Extremely heavy (≥204.5 mm) (IMD Forecasting & Warning SOP 2021, Table 1.5; paired bulletins)"
-    ]
-  },
-  "spatial_distribution": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Official IMD percentage-of-stations spatial spread category for rainfall forecasts and bulletins.",
-    "values": [
-      "Dry (no station)",
-      "Isolated (≤25%)",
-      "Scattered (26–50%)",
-      "Fairly widespread (51–75%)",
-      "Widespread (76–100%)"
-    ],
-    "examples": [
-      "[IMD SOP categories] Dry (0%), Isolated (≤25% stations), Scattered (26–50%), Fairly widespread (51–75%), Widespread (76–100%) (IMD Forecasting & Warning SOP 2021)",
-      "[note] IMD bulletin-only attribute; zero occurrences in the 323 Punjab crop-specific passages."
-    ]
-  },
-  "probability_of_occurrence": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Official IMD probabilistic likelihood tier assigned to forecast rainfall events.",
-    "values": [
-      "Unlikely (<25%)",
-      "Likely (25–50%)",
-      "Very likely (50–75%)",
-      "Most likely (>75%)"
-    ],
-    "examples": [
-      "[IMD SOP tiers] Unlikely (<25%), Likely (25–50%), Very likely (50–75%), Most likely (>75%) (IMD Forecasting & Warning SOP 2021)",
-      "[note] IMD bulletin-only attribute; advisories use informal 'possible' / 'expected' without probability bands."
-    ]
-  },
-  "departure_from_normal": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Standard IMD anomaly class comparing observed or forecast Rainfall (% departure) or Temperature (°C departure) against climatological normal.",
-    "values": [
-      "Large excess (+60% or more)",
-      "Excess (+20 to +59%)",
-      "Normal (+19 to −19%)",
-      "Deficient (−20 to −59%)",
-      "Large deficient (−60% or less)",
-      "No rain (−100%)",
-      "Markedly below normal (≤−5.0 °C)",
-      "Appreciably below normal (−3.1 to −5.0)",
-      "Below normal (−1.6 to −3.0)",
-      "Normal (−1.5 to +1.5)",
-      "Above normal (+1.6 to +3.0)",
-      "Appreciably above normal (+3.1 to +5.0)",
-      "Markedly above normal (≥+5.0)"
-    ],
-    "valuesByTarget": {
-      "Weather::Meteorological parameters > Rainfall": [
-        "Large excess (+60% or more)",
-        "Excess (+20 to +59%)",
-        "Normal (+19 to −19%)",
-        "Deficient (−20 to −59%)",
-        "Large deficient (−60% or less)",
-        "No rain (−100%)"
-      ],
-      "Weather::Meteorological parameters > Temp": [
-        "Markedly below normal (≤−5.0 °C)",
-        "Appreciably below normal (−3.1 to −5.0)",
-        "Below normal (−1.6 to −3.0)",
-        "Normal (−1.5 to +1.5)",
-        "Above normal (+1.6 to +3.0)",
-        "Appreciably above normal (+3.1 to +5.0)",
-        "Markedly above normal (≥+5.0)"
-      ]
-    },
-    "examples": [
-      "[Rainfall %] Large excess (+60% or more) through No rain (−100%) (IMD Forecasting & Warning SOP 2021)",
-      "[Temp °C] Markedly below normal (≤−5.0 °C) through Markedly above normal (≥+5.0 °C) (IMD Forecasting & Warning SOP 2021)"
-    ]
-  },
-  "accumulation_period": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Time integration window over which rainfall totals are accumulated or compared against climatological normals.",
-    "values": [
-      "24 hours",
-      "Standard Meteorological Week (SMW)",
-      "Seasonal"
-    ],
-    "examples": [
-      "[24 hours] Daily gridded rainfall (0.25° × 0.25°, mm) & 24-hour intensity bins (IMD SOP 2021; IMD DCWC Manual, p. 3)",
-      "[SMW / Seasonal] Weekly Normal Rainfall per Standard Meteorological Week (SMW) & seasonal rainfall (IMD DCWC Manual, pp. 4, 12)"
-    ]
-  },
-  "humidity_type": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Specifies whether humidity is expressed as Relative Humidity (% RH) or general atmospheric humidity.",
-    "values": [
-      "Relative humidity (RH)",
-      "Atmospheric humidity"
-    ],
-    "examples": [
-      "[Relative humidity (RH)] \"Relative Humidity (%)\" weekly normals & stage thresholds (IMD DCWC Manual, pp. 3, 11–12)",
-      "[Atmospheric humidity] \"At boot stage, if high humidity occurs\" (PUN-0219); \"except humid areas\" (PUN-0023)"
-    ]
-  },
-  "aggregation": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Statistical aggregation reported for relative humidity in IMD bulletins and DCWC threshold/normal tables.",
-    "values": [
-      "Maximum RH",
-      "Minimum RH",
-      "Weekly normal"
-    ],
-    "examples": [
-      "[Maximum / Minimum RH] \"MAX HUMIDITY: 90.00 %\", \"MIN HUMIDITY: 55.00 %\" (IMD DCWC Manual, p. 11)",
-      "[Weekly normal] Normal Weekly Data table: HUMIDITY % by SMW (IMD DCWC Manual, p. 12)"
-    ]
-  },
-  "parameter": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Specific daily or weekly air temperature metric reported in IMD observations, forecasts, or normals.",
-    "values": [
-      "Maximum temperature (TMax)",
-      "Minimum temperature (TMin)",
-      "Mean/average temperature"
-    ],
-    "examples": [
-      "[TMax / TMin] \"maximum temperature 31°C, minimum temperature 21°C\" (IMD Bulletin); Daily gridded TMax & TMin 0.5° × 0.5° (IMD DCWC Manual, p. 3)",
-      "[Mean/average] Normal Weekly Data table: MAX TEMP (°C), MIN TEMP (°C), AVG TEMP (°C) (IMD DCWC Manual, p. 12)"
-    ]
-  },
-  "value_form": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Structural form of a numeric meteorological parameter — exact point value, lower–upper range, or threshold comparison.",
-    "values": [
-      "Single value",
-      "Range",
-      "Threshold",
-      "Single bearing"
-    ],
-    "valuesByTarget": {
-      "Weather::Meteorological parameters > Temp": [
-        "Single value",
-        "Range",
-        "Threshold"
-      ],
-      "Weather::Meteorological parameters > WindSpeed": [
-        "Single value",
-        "Range"
-      ],
-      "Weather::Meteorological parameters > WindDirection": [
-        "Single bearing",
-        "Range"
-      ],
-      "Weather::Meteorological parameters > CloudCover": [
-        "Single value",
-        "Range"
-      ]
-    },
-    "examples": [
-      "[Single value] \"MAX TEMP: 30.00 °C\", \"MIN TEMP: 22.00 °C\" (IMD DCWC Manual, p. 11); \"wind speed 2 km/h\" (IMD Bulletin)",
-      "[Range] \"Max Temp: 28–35 °C\" (IMD DCWC, p. 10); \"Wind Speed 5-12 kmph\", \"Wind Direction 318°-340°\", \"Cloud Cover 0-3 Octa\" (IMD Ludhiana Bulletin)",
-      "[Threshold] \"Tmin ≤ 4 °C = cold wave; Tmax ≥ 45 °C = heat wave\" (IMD Forecasting & Warning SOP 2021)"
-    ]
-  },
-  "cardinal_value": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "8-point compass abbreviation or adjectival direction naming the azimuth from which routine winds blow.",
-    "values": [
-      "N",
-      "NE",
-      "E",
-      "SE",
-      "S",
-      "SW",
-      "W",
-      "NW",
-      "northerly",
-      "north-easterly",
-      "easterly",
-      "south-easterly",
-      "southerly",
-      "south-westerly",
-      "westerly",
-      "north-westerly"
-    ],
-    "examples": [
-      "[westerly] \"westerly winds\" (IMD Ludhiana Bulletin / FINAL_ENTITY_TABLE Row 41)",
-      "[note] IMD bulletin-only attribute; zero occurrences in the 323 Punjab text passages."
+      "[15 / 25 / 50] \"distance of 10-15 cm\" (PUN-0246); \"20-25 cm deep trenches\" (PUN-0072); \"25-50 kg urea\" (PUN-0075)",
+      "[100 / 90] \"in 80-100 litres of water\" (PUN-0223); \"85-90% defoliation\" (PUN-0159)"
     ]
   },
   "unit": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Standardized unit of measurement attached to a weather parameter or quantitative measurement span (includes °C and °F for Temp as edited).",
+    "description": "Non-temporal unit of measurement for weight, volume, length, concentration, temperature (°C/°F), wind speed/direction, cloud cover (octa), counts, or currency (time units belong on Time (TIME); object nouns stay as Agricultural machinery (AGEQ) / Management Action (AGTE)).",
     "values": [
-      "mm",
+      "kg",
+      "g",
+      "mg",
+      "quintal",
+      "tonnes",
+      "litre",
+      "ml",
       "cm",
+      "mm",
+      "m",
+      "feet",
       "%",
+      "ppm",
       "°C",
       "°F",
-      "kmph",
       "km/h",
       "m/s",
       "knots",
-      "° (degree)",
-      "octa",
-      "kg",
-      "g",
-      "ml",
-      "mL",
-      "litre",
-      "litres",
-      "tonnes",
-      "ppm",
       "°",
-      "acre",
-      "days",
-      "weeks",
-      "quintal"
+      "octa",
+      "count",
+      "ratio",
+      "shade",
+      "INR"
+    ],
+    "examples": [
+      "[weight / vol] \"55 kg DAP\" (PUN-0001); \"60 g\" / \"1.5 litre\" (PUN-0001); \"10 mg\" / \"10 ppm\" (PUN-0073); \"6 tonnes of FYM\" (PUN-0047); \"1.5 quintal\" (PUN-0139)",
+      "[dimension] \"10x15 cm\" / \"5 x 0.75 cm size\" (PUN-0021); \"15 cm row spacing\" (PUN-0243)",
+      "[count / shade] \"16 PAU fruit fly traps\" [count] (PUN-0316); \"4 sprays\" [count] (PUN-0064); \"shade no 4\" [shade] (PUN-0118)",
+      "[weather units] \"°C\" / \"°F\" (Temp); \"km/h\" / \"m/s\" / \"knots\" (WindSpeed); \"°\" (WindDirection); \"octa\" (CloudCover)"
     ],
     "valuesByTarget": {
       "Weather::Meteorological parameters > Rainfall": [
@@ -399,849 +156,459 @@ export const ATTRIBUTE_DEFINITIONS = {
         "°F"
       ],
       "Weather::Meteorological parameters > WindSpeed": [
-        "kmph",
         "km/h",
         "m/s",
         "knots"
       ],
       "Weather::Meteorological parameters > WindDirection": [
-        "° (degree)"
+        "°"
       ],
       "Weather::Meteorological parameters > CloudCover": [
         "octa",
         "%"
       ],
+      "Money": [
+        "INR"
+      ],
       "Measurement": [
         "kg",
         "g",
-        "ml",
-        "mL",
-        "litre",
-        "litres",
+        "mg",
+        "quintal",
         "tonnes",
+        "litre",
+        "ml",
         "cm",
         "mm",
+        "m",
+        "feet",
         "%",
         "ppm",
-        "octa",
-        "kmph",
         "°C",
+        "°F",
+        "km/h",
+        "m/s",
+        "knots",
         "°",
-        "acre",
-        "days",
-        "weeks",
-        "quintal"
+        "octa",
+        "count",
+        "ratio",
+        "shade",
+        "INR"
       ]
-    },
-    "examples": [
-      "[kg / g / litre / ml] \"55 kg DAP\", \"60 g per acre\", \"1.5 litre per acre\", \"200 litres of water\" (PUN-0001); \"60 mL Coragen\" (PUN-0155)",
-      "[tonnes / quintal / cm / ppm / %] \"6 tonnes of FYM\" (PUN-0047); \"1.5 quintal per acre\" (PUN-0139); \"15 cm row spacing\" (PUN-0243); \"10 ppm\" (PUN-0073); \"0.5%\" (PUN-0004)",
-      "[Weather units] \"mm\" / \"°C\" / \"%\" (IMD DCWC); \"°F\" (user addition); \"5-12 kmph\", \"318°-340°\", \"0-3 Octa\" (IMD Ludhiana Bulletin)"
-    ]
+    }
   },
-  "warning_level": {
+  "per_unit": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Official 4-tier IMD operational warning severity and farmer action posture published in weather bulletins.",
+    "description": "Compound dosage denominator when tagging a single rate span such as '55 kg/acre', '25-50 kg/tree', '15 g/kg seed', '25 g ... per kg soil', or '3g/litre of water' (standalone land area stays on Field_Area; time intervals belong on Time (TIME)).",
     "values": [
-      "NO WARNING (no action)",
-      "WATCH (be updated)",
-      "ALERT (be prepared)",
-      "WARNING (take action)"
+      "acre",
+      "tree",
+      "plant",
+      "kg_seed",
+      "kg_soil",
+      "litre_water"
     ],
     "examples": [
-      "[NO WARNING] \"No Warning\" (12x in IMD Ludhiana Bulletins, 2025-12-05 / 2025-12-09)",
-      "[WATCH / ALERT / WARNING] IMD 4-level warning action scale (IMD Forecasting & Warning SOP 2021)"
+      "[acre / tree] \"55 kg DAP/acre\" (PUN-0001); \"Apply FYM @ 25-50 kg/tree\" (PUN-0262); \"sodium hypochlorite 5% @50ml per tree\" (PUN-0249)",
+      "[kg_seed] \"Pseudomonas fluorescence @ 15 g/kg seed\" (PUN-0030)",
+      "[kg_soil] \"25 g of Delfin WG... per kg soil\" (PUN-0285)",
+      "[litre_water] \"Copper oxychloride 50 WP (3g/litre of water)\" (PUN-0249); \"Ethrel 39% (Ethephon 39%) @ 5.0 ml per litre of water\" (PUN-0159); \"cobalt chloride 10 mg/litre of water\" (PUN-0174)"
     ]
   },
-  "colour_code": {
+  "measurement_type": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Official IMD colour-coded alert band corresponding 1-to-1 with warning_level (Table 1.11, IMD SOP 2021).",
+    "description": "Semantic category of a Measurement > Quantity / Other_Quantity span (time windows, intervals, days after sowing, and crop/seedling/tree ages belong on Time (TIME) via time_role).",
     "values": [
-      "Green",
-      "Yellow",
-      "Orange",
-      "Red"
+      "dosage",
+      "carrier_volume",
+      "seed_rate",
+      "row_spacing",
+      "plant_spacing",
+      "depth",
+      "concentration",
+      "npk_ratio",
+      "count_or_frequency",
+      "etl_threshold",
+      "damage_pct",
+      "defoliation_pct",
+      "yield_change",
+      "lcc_shade",
+      "dimension"
     ],
     "examples": [
-      "[Green / Yellow / Orange / Red] \"yellow warning\", \"orange warning\", \"red alert\" (IMD Forecasting & Warning SOP 2021, Table 1.11; bulletin-only)"
+      "[dosage / carrier] \"@ 1.5 litre per acre\" [dosage] + \"200 litres of water\" [carrier_volume] (PUN-0001)",
+      "[spacing / depth] \"row spacing of 45cm\" + \"plant to plant distance of 10-15 cm\" (PUN-0273); \"20-25 cm deep trenches\" (PUN-0072)",
+      "[etl / lcc] \"more than 5% dead hearts (Economic Threshold Level, ETL)\" (PUN-0155); \"shade no 4\" (PUN-0118); \"85-90% defoliation\" (PUN-0159)"
     ]
   },
-  "hazard_subject": {
+  "crop_subtype": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Specific hazardous weather phenomenon for which an IMD WeatherWarning is issued.",
+    "description": "Agronomic, genetic, nutritional, or market subgroup not covered by Crop Level-1 subtypes (FieldCrop/Vegetable/Fruit) that governs fertilizer dose, seedling age, or pest ETL threshold (absorbs pulse/fodder and cultivar quality traits).",
     "values": [
-      "heavy rainfall",
-      "thunderstorm",
-      "lightning",
-      "hailstorm",
-      "gusty winds/squall",
-      "cold wave",
-      "heat wave",
-      "dense fog",
-      "frost",
-      "dust storm"
+      "pulse",
+      "fodder",
+      "desi",
+      "kabuli",
+      "bt",
+      "non_bt",
+      "hybrid",
+      "durum",
+      "canola",
+      "basmati",
+      "zinc_biofortified",
+      "chapati_quality"
     ],
     "examples": [
-      "[IMD Bulletin warnings] \"cold wave warning\", \"heat wave warning\", \"dense fog warning\", \"frost warning\", \"thunderstorm warning\", \"heavy rainfall warning\" (IMD SOP 2021 & DCWC)"
-    ]
-  },
-  "validity_period": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Lead-time day or validity horizon covered by a published weather warning.",
-    "values": [
-      "Day 1",
-      "Day 2",
-      "Day 3",
-      "Day 4",
-      "Day 5",
-      "next 24 hours",
-      "next 7 days"
-    ],
-    "examples": [
-      "[Day 1–5 / next 24 h / next 7 d] 5-day IMD district warning validity (IMD Forecasting & Warning SOP 2021) & 7-day forecast alerts (IMD DCWC Manual, p. 10)"
-    ]
-  },
-  "issuing_agency": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Meteorological or agricultural advisory institution issuing the weather warning or bulletin.",
-    "values": [
-      "IMD",
-      "AMFU",
-      "PAU"
-    ],
-    "examples": [
-      "[IMD / AMFU] India Meteorological Department (IMD) / Agrometeorological Field Units (AMFU) under GKMS (IMD DCWC Manual, pp. 1, 13–14)",
-      "[PAU] \"recommended by Punjab Agricultural University, Ludhiana\" (PUN-0128); PAU Ludhiana AMFU bulletins"
-    ]
-  },
-  "hazard_type": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Physical category of an extreme crop-damaging meteorological event or anomalous multi-day dry/wet spell.",
-    "values": [
-      "frost",
-      "thunderstorm",
-      "gusty winds",
-      "heavy rain",
-      "hail",
-      "cold wave",
-      "heat wave",
-      "dense fog",
-      "dry spell",
-      "wet spell",
-      "lightning",
-      "flood",
-      "drought"
-    ],
-    "examples": [
-      "[frost / thunderstorm / gusty winds] \"Save the crop from frost by applying irrigation\" (PUN-0002); \"possible rainfall/thunderstorm/gusty winds during 5-7 October\" (PUN-0044)",
-      "[heavy rain / flood] \"After heavy rains, the excess water should be drained\" (PUN-0075); \"If sugarcane fields get flooded with water\" (PUN-0063)",
-      "[dry spell / wet spell / heat & cold wave] Occurrence of dry spell / wet spell / Heat Wave / Cold Wave (IMD DCWC Manual, pp. 5–6, 11)"
-    ]
-  },
-  "severity": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "IMD meteorological hazard severity tier distinguishing standard vs. severe waves (e.g., cold wave vs. severe cold wave; heat wave vs. severe heat wave).",
-    "values": [
-      "Normal",
-      "Severe"
-    ],
-    "examples": [
-      "[Normal / Severe] Cold wave (Tmin ≤4 °C) vs. Severe cold wave (≤2 °C); Heat wave (Tmax ≥45 °C) vs. Severe heat wave (≥47 °C) (IMD SOP 2021)"
-    ]
-  },
-  "fog_class": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "IMD horizontal visibility classification for fog events reported in winter bulletins.",
-    "values": [
-      "Shallow fog (500–1000 m)",
-      "Moderate fog (200–500 m)",
-      "Dense fog (50–200 m)",
-      "Very dense fog (<50 m)"
-    ],
-    "examples": [
-      "[IMD visibility table] Shallow (500–1000 m), Moderate (200–500 m), Dense (50–200 m), Very dense (<50 m) (IMD Forecasting & Warning SOP 2021; bulletin-only)"
-    ]
-  },
-  "criterion_basis": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Indicates whether an IMD heat wave or cold wave was declared based on absolute temperature thresholds or departure from normal.",
-    "values": [
-      "Actual value",
-      "Departure from normal",
-      "Not stated"
-    ],
-    "examples": [
-      "[Actual value / Departure] Cold wave plains: Tmin ≤4 °C [Actual value] OR Tmin ≤10 °C with departure −4.5 to −6.4 °C [Departure from normal] (IMD SOP 2021)"
-    ]
-  },
-  "spatial_extent": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Geographic coverage over which a natural disaster or severe weather hazard is observed or expected.",
-    "values": [
-      "Isolated places",
-      "Few places",
-      "Scattered",
-      "Fairly widespread",
-      "Widespread"
-    ],
-    "examples": [
-      "[IMD SOP extent] Isolated places, Few places, Scattered, Fairly widespread, Widespread (IMD Forecasting & Warning SOP 2021; bulletin-only)"
-    ]
-  },
-  "formulation_type": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Standard pesticide formulation code stated alongside the commercial product name (all 13 codes attested in the 323 Punjab advisories).",
-    "values": [
-      "SC",
-      "WG",
-      "EC",
-      "SG",
-      "WP",
-      "DF",
-      "SL",
-      "SE",
-      "WDG",
-      "DC",
-      "SP",
-      "G",
-      "GR"
-    ],
-    "examples": [
-      "[EC / WG / SE / WDG / WP] \"Stomp 30 EC... Awkira/Momiji 85 WG... platform 385 SE\" (PUN-0001); \"Clodinafop 15 WP... Atlantis 3.6 WDG\" (PUN-0012)",
-      "[SC / SG / DF / DC / SL / SP] \"Coragen 18.5 SC... Fame 480 SC... Mortar 75 SG... Supremo 50 SP\" (PUN-0155); \"Kocide 46 DF\" (PUN-0071); \"Sefina 50 DC\" (PUN-0322); \"Confidor 200 SL\" (PUN-0305)",
-      "[G / GR] \"Ferterra 0.4 GR or 12 kg Furadan... 3G\" (PUN-0244)"
-    ]
-  },
-  "concentration": {
-    "kind": "numeric_percent",
-    "kindLabel": "Numeric + %",
-    "description": "Active ingredient strength or concentration percentage embedded in a pesticide product name or spray solution.",
-    "format": "Numeric strength / active concentration (e.g., 18.5, 480, 325, 85, 75, 50, 46, 30, 25, 20, 15, 3.6, 0.4, 0.3, or 39%)",
-    "placeholder": "e.g. 18.5 or 39%",
-    "examples": [
-      "[18.5 / 480 / 325 / 46] \"Coragen 18.5 SC\", \"Fame 480 SC\" (PUN-0155); \"Amistar Top 325 SC\", \"Kocide 46 DF\" (PUN-0071)",
-      "[30 / 85 / 3.6 / 0.4 / 0.3] \"Stomp 30 EC\", \"Awkira 85 WG\" (PUN-0001); \"Atlantis 3.6 WDG\" (PUN-0012); \"Ferterra 0.4 GR\" (PUN-0244); \"Fipronil 0.3 G\" (PUN-0184)"
-    ]
-  },
-  "nutrient_grade": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Explicit N:P:K nutrient grade ratio printed on compound fertilizers in the advisory corpus.",
-    "values": [
-      "13:0:45 (potassium nitrate)",
-      "not stated"
-    ],
-    "examples": [
-      "[13:0:45] \"Apply 4 sprays of 2% potassium nitrate (13:0:45) solution at weekly intervals\" (PUN-0064)",
-      "[not stated] \"apply 55 kg DAP or 155 kg single super-phosphate per acre\" (PUN-0001)"
-    ]
-  },
-  "dose_unit": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Measurement unit of an applied pesticide or fertilizer dose (must be paired with dose_basis for safe prescription extraction).",
-    "values": [
-      "ml",
-      "mL",
-      "g",
-      "kg",
-      "litre",
-      "litres",
-      "tonnes",
-      "%"
-    ],
-    "valuesByTarget": {
-      "Pesticide": [
-        "ml",
-        "mL",
-        "g",
-        "kg",
-        "litre",
-        "litres"
-      ],
-      "Fertilizer": [
-        "kg",
-        "tonnes",
-        "g",
-        "%"
-      ]
-    },
-    "examples": [
-      "[ml / g / litre — Pesticide] \"Stomp 30 EC @ 1.5 litre per acre or Awkira 85 WG @ 60 g per acre\" (PUN-0001); \"60 mL Coragen 18.5 SC\" (PUN-0155)",
-      "[kg / tonnes / g / % — Fertilizer] \"55 kg DAP\" (PUN-0001); \"6 tonnes of FYM\" (PUN-0047); \"Zinc sulphate @ 4.7 g\" (PUN-0249); \"0.5% manganese sulphate\" (PUN-0004)"
-    ]
-  },
-  "dose_basis": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Reference denominator specifying what unit of land, water, tree, seed, or plant a pesticide or fertilizer dose applies to.",
-    "values": [
-      "per acre",
-      "per litre of water",
-      "per tree",
-      "per kg seed",
-      "per plant"
-    ],
-    "valuesByTarget": {
-      "Pesticide": [
-        "per acre",
-        "per litre of water",
-        "per tree",
-        "per kg seed",
-        "per plant"
-      ],
-      "Fertilizer": [
-        "per acre",
-        "per litre of water",
-        "per tree"
-      ]
-    },
-    "examples": [
-      "[per acre] \"apply 55 kg DAP... per acre\" (PUN-0001); \"Kocide 46 DF @ 500g in 200 liters of water per acre\" (PUN-0071)",
-      "[per litre / per tree] \"Copper oxychloride 50 WP (3g/litre of water)\" (PUN-0249); \"Apply FYM @ 25-50 kg/tree\" (PUN-0262); \"sodium hypochlorite 5% @50ml per tree\" (PUN-0249)",
-      "[per kg seed] \"Treat the seed of pea with Talc based formulation of Pseudomonas fluorescence @ 15 g/kg seed\" (PUN-0030)"
-    ]
-  },
-  "carrier_water_volume": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Dilution water volume required to mix and spray a pesticide safely at the recommended dose.",
-    "values": [
-      "60 litres per acre",
-      "80–100 litres per acre",
-      "100 litres per acre",
-      "125–150 litres per acre",
-      "150 litres per acre",
-      "200 litres per acre",
-      "500 litres per acre",
-      "10 litres per tree"
-    ],
-    "examples": [
-      "[60 / 80–100 / 100 L] \"30 ml Coragen in 60 litres of water per acre\" (PUN-0285); \"500 mL Ekalux in 80-100 litres of water\" (PUN-0223); \"in 100 litres of water per acre\" (PUN-0155)",
-      "[125–150 / 150 / 200 L] \"in 125-150 litres of water\" (PUN-0111); \"in 150 litres of water\" (PUN-0012); \"by using 200 litres of water per acre\" (PUN-0001)",
-      "[500 L / 10 L per tree] \"50g Streptocycline + 25 g Copper sulphate in 500 litres of water/ acre\" (PUN-0262); \"diluting it in 10 litres of water near the trunk\" (PUN-0249)"
-    ]
-  },
-  "application_method": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Physical delivery technique used to apply a pesticide or fertilizer to crop, seed, soil, or tree trunk.",
-    "values": [
-      "spray",
-      "broadcast",
-      "drill",
-      "drench",
-      "dust / soil application",
-      "seed treatment",
-      "paint",
-      "mix with sand",
-      "whorl application",
-      "earth up",
-      "apply/soil application",
-      "foliar spray",
-      "inoculate (seed)",
-      "with preparatory tillage"
-    ],
-    "valuesByTarget": {
-      "Pesticide": [
-        "spray",
-        "broadcast",
-        "drill",
-        "drench",
-        "dust / soil application",
-        "seed treatment",
-        "paint",
-        "mix with sand",
-        "whorl application",
-        "earth up"
-      ],
-      "Fertilizer": [
-        "broadcast",
-        "drill",
-        "apply/soil application",
-        "foliar spray",
-        "inoculate (seed)",
-        "with preparatory tillage"
-      ]
-    },
-    "examples": [
-      "[spray / broadcast / drill] \"Broadcast 45 kg urea\" (PUN-0001); \"drill 13 kg urea and 50 kg single superphosphate\" (PUN-0023); \"Spray 1 % ferrous sulphate solution\" (PUN-0063)",
-      "[drench / paint / whorl / sand] \"Drench the soil with Ridomil Gold\" + \"Paint the tree trunk with Bordeaux paint\" (PUN-0249); \"whorl application of insecticide mixture\" (PUN-0285); \"mixed with 20 kg of moist sand\" (PUN-0256)",
-      "[seed treatment / inoculate / tillage] \"Treat the seed of pea\" (PUN-0030); \"Inoculate the berseem seed with Rhizobium\" (PUN-0047); \"with the preparatory tillage\" (PUN-0020)"
-    ]
-  },
-  "application_timing": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Scheduled growth stage, operation anchor, or repeat interval at which a pesticide or fertilizer must be applied.",
-    "values": [
-      "pre-emergence",
-      "within 2 days of sowing",
-      "post-emergence",
-      "after first irrigation",
-      "30–35 DAS",
-      "35–45 DAS",
-      "45–55 DAS",
-      "before first irrigation",
-      "at boot stage",
-      "at flower initiation",
-      "at weekly intervals",
-      "at 10 days interval",
-      "at 15–20 days interval",
-      "at sowing / at the time of sowing",
-      "before pre-sowing irrigation",
-      "with first irrigation",
-      "with second irrigation",
-      "after each cutting",
-      "at the time of planting",
-      "two weeks after cutting",
-      "3 weeks after sowing"
-    ],
-    "valuesByTarget": {
-      "Pesticide": [
-        "pre-emergence",
-        "within 2 days of sowing",
-        "post-emergence",
-        "after first irrigation",
-        "30–35 DAS",
-        "35–45 DAS",
-        "45–55 DAS",
-        "before first irrigation",
-        "at boot stage",
-        "at flower initiation",
-        "at weekly intervals",
-        "at 10 days interval",
-        "at 15–20 days interval"
-      ],
-      "Fertilizer": [
-        "at sowing / at the time of sowing",
-        "before pre-sowing irrigation",
-        "with first irrigation",
-        "with second irrigation",
-        "after each cutting",
-        "at the time of planting",
-        "two weeks after cutting",
-        "3 weeks after sowing"
-      ]
-    },
-    "examples": [
-      "[pre-emergence / DAS] \"apply pre-emergence herbicides... within 2 days of sowing\" (PUN-0001); \"after 30-35 days of sowing\" (PUN-0012); \"at 35-45 days after sowing... and 45-55 days after sowing\" (PUN-0103)",
-      "[stage / irrigation / cutting] \"at the boot stage of the crop\" (PUN-0071); \"each with first and second irrigation\" (PUN-0001); \"after two weeks of cutting\" (PUN-0004); \"3 weeks after sowing\" (PUN-0243)",
-      "[intervals] \"at weekly interval on sunny days\" (PUN-0004); \"at 10 days interval\" (PUN-0021); \"at a 15-20 days interval\" (PUN-0073)"
-    ]
-  },
-  "number_of_applications": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Total prescribed spray/application count or rain-washoff conditional repeat rule for a chemical treatment.",
-    "values": [
-      "1",
-      "2",
-      "2–3",
-      "4",
-      "repeat if it rains within 24 hours"
-    ],
-    "examples": [
-      "[1 / 2–3 / 4] \"single spray of Ethrel 39%\" (PUN-0159); \"Two to three sprays are required\" (PUN-0004); \"Apply 4 sprays of 2% potassium nitrate\" (PUN-0064)",
-      "[repeat if rains 24h] \"Repeat the spray if it rains within 24 hours of spraying\" (PUN-0111)"
-    ]
-  },
-  "use_restriction": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Safety prohibition or crop/soil/season contraindication restricting where or when a pesticide may be applied.",
-    "values": [
-      "none stated",
-      "not on a named variety (e.g. Unnat PBW 550)",
-      "not on light textured soils",
-      "succeeding-crop restriction (e.g. no sorghum/maize in Kharif after sulfosulfuron)",
-      "seasonal cut-off (e.g. no synthetic pyrethroids on cotton after mid-September)",
-      "drift hazard to adjoining crop (2,4-D ester near cotton)"
-    ],
-    "examples": [
-      "[variety / soil / succeeding crop] \"Do not apply Accord Plus, Shagun 21-11 and ACM-9 on Unnat PBW 550... Avoid on light textured soils. Do not sow sorghum and maize during Kharif season where Sulfosulfuron has been used\" (PUN-0012)",
-      "[seasonal cut-off / drift hazard] \"Do not use synthetic pyrethroids on cotton... after mid-September\" (PUN-0092); \"avoid the application of this herbicide [2,4-D ester] in maize, if cotton is grown in the adjoining fields\" (PUN-0117)"
-    ]
-  },
-  "soil_condition_trigger": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Specific soil fertility, chemistry, or texture condition that triggers a conditional fertilizer or micronutrient recommendation.",
-    "values": [
-      "potassium deficient soils",
-      "sulphur deficient soils",
-      "deficient soils",
-      "light textured soils",
-      "medium fertility soils",
-      "calcareous soils",
-      "not stated"
-    ],
-    "examples": [
-      "[medium fertility / K / S deficient] \"In medium fertility soils, apply 55 kg DAP/acre\" (PUN-0001); \"In potassium deficient soils, apply 20 kg muriate of potash/acre\" (PUN-0020); \"gypsum @ 80 kg per acre particularly in sulphur deficient soils\" (PUN-0065)",
-      "[light textured / calcareous] \"Iron deficiency may be observed... on light textured and calcareous soils\" (PUN-0063); \"In light textured soils... deficiency of manganese\" (PUN-0004)"
-    ]
-  },
-  "substitution_rule": {
-    "kind": "flag_text",
-    "kindLabel": "Free text + flag",
-    "description": "Captures conditional fertilizer swap rules where substituting one nutrient source alters the dose of another (e.g., SSP for DAP + urea; FYM reducing SSP).",
-    "flagOptions": [
-      "none",
-      "has substitution rule"
-    ],
-    "format": "Flag: has substitution rule / none + Free text describing the exact substitute nutrient and compensating dose",
-    "placeholder": "e.g. SSP for DAP + 20 kg urea per acre",
-    "examples": [
-      "[SSP for DAP + urea] \"if single superphosphate is used then apply 20 kg urea per acre\" (PUN-0001)",
-      "[FYM reduces SSP] \"If 6 tonnes of FYM has been applied then 125 kg superphosphate/acre will be sufficient [instead of 185 kg]\" (PUN-0047)"
-    ]
-  },
-  "crop_category": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Broad agronomic commodity grouping of a crop mentioned in the advisory.",
-    "values": [
-      "FieldCrop",
-      "Vegetable",
-      "Fruit",
-      "Fodder"
-    ],
-    "examples": [
-      "[FieldCrop / Fodder] \"wheat\", \"rice/paddy\", \"cotton\", \"sugarcane\" (PUN-0001, PUN-0044); \"First cutting of early sown oats... meet the fodder scarcity\" (PUN-0004)",
-      "[Vegetable / Fruit] \"Intercropping of... potato, cabbage, radish, garlic\" (PUN-0045); \"evergreen fruit plants such as citrus, mango, litchi, guava, loquat, ber, amla and papaya\" (PUN-0316)"
-    ]
-  },
-  "season": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Official Indian cropping season associated with a crop cycle or seasonal time expression (Kharif & Rabi attested in Punjab corpus; Zaid in IMD DCWC).",
-    "label": "Season / Season Value",
-    "values": [
-      "Kharif (June–October)",
-      "Rabi (October–March)",
-      "Zaid (March–June)"
-    ],
-    "examples": [
-      "[Kharif] \"Do not sow sorghum and maize during Kharif season where Sulfosulfuron has been used\" (PUN-0012)",
-      "[Rabi] \"timely sowing of next rabi season crop\" (PUN-0044)",
-      "[Zaid] Zaid Season (March–June, summer season between Rabi and Kharif) (IMD DCWC Manual, p. 8)"
-    ]
-  },
-  "duration_class": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Crop cycle maturity length category required by IMD DCWC to select the crop-specific ACGDD phenology model (e.g., rice: 90–120 d / 120–150 d / >150 d).",
-    "values": [
-      "Short duration",
-      "Medium duration",
-      "Long duration"
-    ],
-    "examples": [
-      "[Short duration] \"Use short duration varieties like TL 17 and TL 15 for better yield\" (PUN-0065)",
-      "[Medium / Long duration] Medium-Duration (120–150 d) & Long-Duration (>150 d) crop selection dropdown (IMD DCWC Manual, p. 7)"
+      "[pulse / desi / kabuli] \"50 kg single superphosphate per acre for desi gram but in case of Kabuli gram, drill... 100 kg single superphosphate/acre\" (PUN-0023)",
+      "[non_bt / desi] \"in desi cotton... 25 % plants... In non-Bt cotton... damage exceeds 5%\" (PUN-0183)",
+      "[hybrid / durum / canola] \"Gobhi Sarson hybrid Hyola PAC 401\" (PUN-0100); \"durum wheat WHD 943\" (PUN-0020); \"canola gobhi sarson\" (PUN-0029)",
+      "[zinc / chapati / fodder] \"PBW 1 Chapati, PBW 1 Zn, PBW Zn 2\" (PUN-0020); \"Sow fodder maize (J-1007 and J-1006) for fodder\" (PUN-0073)"
     ]
   },
   "water_regime": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Water supply condition under which the crop is cultivated, governing variety choice, sowing date, and fertilizer dose.",
+    "description": "Water supply regime under which a crop, cultivar, or field is cultivated (not captured by any active entity or subtype).",
     "values": [
-      "Irrigated",
-      "Rainfed"
+      "irrigated",
+      "rainfed"
     ],
     "examples": [
-      "[Irrigated] \"sow varieties PBW 752, PBW 771 and PBW 757 under late sown irrigated conditions\" (PUN-0001)",
-      "[Rainfed] \"Start sowing of variety PBW 660 under rainfed conditions\" (PUN-0020); \"PBR-97 under rainfed conditions\" (PUN-0052)"
+      "[irrigated] \"sow varieties PBW 752, PBW 771 and PBW 757 under late sown irrigated conditions\" (PUN-0001)",
+      "[rainfed] \"Start sowing of variety PBW 660 under rainfed conditions\" (PUN-0020); \"PBR-97 under rainfed conditions\" (PUN-0052)"
     ]
   },
-  "sowing_timeliness": {
+  "sowing_window": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Relative sowing timing class of a crop that determines fertilizer top-dressing rate, herbicide timing, and cutting schedule.",
+    "description": "Direct adjectival sowing/transplanting timing class of a crop, cultivar, or planting material (standalone sowing/optimum-time anchors stay on CropGrowthStage / Period (PER), Management Action (AGTE), and Time (TIME)).",
     "values": [
-      "Early sown",
-      "Timely sown",
-      "Normal sown",
-      "Late sown"
+      "early_sown",
+      "timely_sown",
+      "normal_sown",
+      "late_sown",
+      "early_transplanted"
     ],
     "examples": [
-      "[Timely / Late sown] \"Broadcast 45 kg urea for timely sown crops and 35 kg per acre for wheat crop sown after mid-December [late sown]\" (PUN-0001)",
-      "[Early / Normal sown] \"First cutting of early sown oats\" (PUN-0004); \"Give irrigation to normal sown gram crop\" (PUN-0003)"
+      "[timely / late / normal] \"45 kg urea for timely sown crops\" & \"late sown irrigated conditions\" (PUN-0001); \"normal sown gram crop\" (PUN-0003)",
+      "[early_sown / early_transplanted] \"early sown oats\" (PUN-0004); \"early transplanted crop\" (PUN-0118)"
     ]
   },
-  "establishment_method": {
+  "planting_cycle": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Method by which a crop stand is planted or established in the field.",
+    "description": "Crop cycle or agronomic role in a rotation/cropping system (e.g., main crop, sugarcane plant crop vs ratoon crop, intercrop, succeeding rabi crop; intercropping practice itself stays on Management Action (AGTE)).",
     "values": [
-      "Direct sowing",
-      "Transplanting",
-      "Broadcast",
-      "Trench planting",
-      "Happy Seeder / Super Seeder sowing"
+      "main_crop",
+      "plant_crop",
+      "ratoon_crop",
+      "intercrop",
+      "succeeding_crop"
     ],
     "examples": [
-      "[Transplanting / Direct sowing] \"Under late sowing, transplanting of gobhi sarson is more profitable than direct sowing\" (PUN-0029)",
-      "[Trench / Happy Seeder / Broadcast] \"paired row trench planting method\" (PUN-0045); \"paddy straw managed with happy seeder & super seeder\" (PUN-0001); \"broadcast 1 kg seed of toria\" (PUN-0065)"
+      "[plant_crop / ratoon_crop] \"Iron deficiency is observed both in the ratoon and plant crop\" (PUN-0173); \"kept ratoon crop of sugarcane\" (PUN-0135)",
+      "[intercrop] \"Intercropping of wheat, raya, toria, gobhi sarson, pea, gram... in this crop\" (PUN-0045)",
+      "[succeeding_crop] \"timely sowing of succeeding crop in the same field\" (PUN-0190)"
     ]
   },
-  "role_in_system": {
+  "maturity_group": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Agronomic position of a crop within the multi-crop rotation or field cropping system.",
+    "description": "Duration or maturity length class of a crop or cultivar.",
     "values": [
-      "Main crop",
-      "Intercrop",
-      "Ratoon",
-      "Fodder crop",
-      "Succeeding crop"
+      "short_duration",
+      "medium_duration",
+      "long_duration",
+      "early_maturing",
+      "medium_maturing",
+      "late_maturing"
     ],
     "examples": [
-      "[Intercrop / Ratoon] \"Intercropping of wheat, raya, toria, gobhi sarson, pea, gram... in this crop\" (PUN-0045); \"both in the ratoon and plant crop\" (PUN-0063)",
-      "[Fodder / Succeeding] \"Sow fodder maize (J-1007 and J-1006) for fodder\" (PUN-0073); \"timely sowing of succeeding crop in the same field\" (PUN-0190)"
+      "[early_maturing] \"Start crushing/harvesting early maturing varieties like CoPb 95, CoPb 96...\" (PUN-0033, 23 recs)",
+      "[short_duration] \"Use short duration variety TL 17 and TL 15 for better yield\" (PUN-0065, 7 recs)"
     ]
   },
-  "release_institution": {
+  "resistance_trait": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Breeding or recommending institution behind a named crop cultivar.",
+    "description": "Disease, pest, or abiotic stress resistance/tolerance trait explicitly stated for a cultivar.",
     "values": [
-      "PAU",
-      "ICAR/national",
-      "private/commercial",
-      "not stated"
+      "disease_resistant",
+      "pest_resistant",
+      "drought_tolerant",
+      "heat_tolerant",
+      "cold_tolerant",
+      "salinity_tolerant",
+      "waterlogging_tolerant",
+      "lodging_resistant",
+      "shattering_resistant",
+      "herbicide_tolerant",
+      "stress_tolerant"
     ],
     "examples": [
-      "[PAU] \"use PAU recommended short duration varieties like TL 17 and TL 15\" (PUN-0079); \"PBW-752 and PBW-771 as recommended by Punjab Agricultural University, Ludhiana\" (PUN-0128)",
-      "[ICAR / private] \"DBW 187, HD 3226, HD-3086\" [ICAR/national] (PUN-0020); \"Gobhi Sarson hybrid Hyola PAC 401\" [private] (PUN-0100)"
+      "[disease_resistant] \"To manage gram blight, grow resistant varieties PBG 7 and PBG 5\" (PUN-0030, PUN-0035, PUN-0038)",
+      "[note] Sparse in current 323 recs (3 hits); remaining tolerance traits retained for future multi-state advisories."
     ]
   },
-  "suitability_regime": {
+  "formulation_type": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Water and sowing-time conditions under which a specific cultivar is recommended.",
+    "description": "Agrochemical formulation code or physical form stated on the product (not covered by Pesticide or Fertilizer subtypes; talc carrier stays on carrier_medium; chemical mixing stays in Relations).",
     "values": [
-      "Irrigated",
-      "Rainfed",
-      "Timely sown",
-      "Late sown"
+      "EC",
+      "WG",
+      "WDG",
+      "WP",
+      "SC",
+      "SG",
+      "SL",
+      "SE",
+      "DF",
+      "GR",
+      "G",
+      "DC",
+      "SP",
+      "L",
+      "granules",
+      "encapsulated",
+      "ester",
+      "solution",
+      "paint"
     ],
     "examples": [
-      "[Late sown / Irrigated] \"sow varieties PBW 752, PBW 771 and PBW 757 under late sown irrigated conditions\" (PUN-0001)",
-      "[Timely sown / Rainfed] \"recommended varieties for timely sown irrigated conditions like PBW 872...\" (PUN-0104); \"Grow chickpea variety PDG-4 under rainfed conditions\" (PUN-0053)"
+      "[EC / WG / SE / WDG] \"Stomp 30 EC... Awkira/Momiji 85 WG... platform 385 SE\" (PUN-0001); \"Atlantis 3.6 WDG\" (PUN-0012)",
+      "[SC / SG / DF / DC / SL] \"Amistar Top 325 SC... Kocide 46 DF\" (PUN-0071); \"Sefina 50 DC... Osheen 20 SG\" (PUN-0322); \"Confidor 200 SL\" (PUN-0305)",
+      "[G / L / paint / solution] \"encapsulated 3G\" (PUN-0244); \"Dipel 8 L\" (PUN-0285); \"Bordeaux paint\" (PUN-0249); \"0.5% manganese sulphate solution\" (PUN-0004)"
     ]
   },
-  "recommended_area": {
+  "pesticide_origin": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Geographic recommendation zone or exclusion zone stated for a cultivar in Punjab advisories.",
+    "description": "Origin/class of a pesticide when explicitly distinguished (Pesticide entity subtypes are target-based—Insecticide, Fungicide, etc.—and do not distinguish bio/botanical vs synthetic chemicals).",
     "values": [
-      "entire state",
-      "South-Western Punjab",
-      "sub-mountainous districts",
-      "all districts",
-      "except sub-mountainous districts"
+      "synthetic",
+      "biopesticide",
+      "botanical"
     ],
     "examples": [
-      "[entire state / except sub-mtn / SW Punjab] \"DBW 222 can also sow in the entire state except sub mountainous districts and PBW 803 is recommended for sowing in south western Punjab\" (PUN-0020)",
-      "[sub-mountainous / all districts] \"Sow variety PBG 5 in the sub-mountainous districts of Punjab and varieties PBG 10 and PBG-7 in all the districts\" (PUN-0023)"
+      "[synthetic] \"Do not use synthetic pyrethroids on cotton for the control of bollworm complex\" (PUN-0092, PUN-0117)",
+      "[biopesticide] \"Delfin WG ( Bacillus thuringiensis subsp.kurstaki*) or 25 ml of Dipel 8 L... biopesticide\" (PUN-0285)",
+      "[botanical / biopesticide] \"80 mL neem based bio pesticide, Ecotin (azadirachtin 5%)\" (PUN-0155)"
     ]
   },
-  "special_trait": {
+  "application_timing": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Distinguishing genetic, nutritional, market, or maturity trait explicitly noted for a named cultivar.",
+    "description": "Weed-emergence timing class of a herbicide/pesticide (sowing, irrigation, cutting, and harvesting anchors belong on Time (TIME) via reference_event and on standalone Management Action (AGTE) / CropGrowthStage / Period (PER) entities).",
     "values": [
-      "durum",
-      "zinc-biofortified",
-      "chapati quality",
-      "canola",
-      "hybrid",
-      "desi",
-      "kabuli",
-      "early maturing",
-      "short duration",
-      "none stated"
+      "pre_emergence",
+      "post_emergence"
     ],
     "examples": [
-      "[durum / zinc / chapati] \"PBW 1 Chapati, PBW 1 Zn, PBW Zn 2 and durum wheat WHD 943 and PDW 291\" (PUN-0020)",
-      "[canola / hybrid / desi / kabuli] \"canola gobhi sarson\" (PUN-0029); \"hybrid PGSH 1707\" (PUN-0052); \"Desi and Kabuli gram\" (PUN-0023)",
-      "[early maturing / short duration] \"early maturing varieties like CoPb 95, CoPb 96...\" (PUN-0033); \"short duration variety TL 17 and TL 15\" (PUN-0065)"
+      "[pre_emergence] \"apply pre-emergence herbicides Stomp 30 EC (Pendimethalin)\" (PUN-0001)",
+      "[post_emergence] Distinguishes post-emergence herbicides applied after first irrigation / 30-35 DAS (e.g., Clodinafop 15 WP, Atlantis 3.6 WDG in PUN-0012)"
     ]
   },
-  "phenology_basis": {
+  "application_sequence": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Indicates whether a reported crop growth stage comes from actual AGDD weather (Observed), climatological expectation (Normal), or 10-day forecast AGDD (Forecast).",
+    "description": "Ordinal or split-application position in a recurring agronomic schedule (distinct from cardinal counts like '4 sprays' on Measurement > Quantity and from Time (TIME) spans).",
     "values": [
-      "Observed",
-      "Normal",
-      "Forecast"
+      "first",
+      "second",
+      "third",
+      "last",
+      "subsequent",
+      "split_dose"
     ],
     "examples": [
-      "[Observed / Normal / Forecast] Crop Stage with Weather Data panel: Observed (567.25 GDD), Normal (592.05 GDD), Forecast (793.85 GDD) — Tillering (IMD DCWC Manual, p. 9)"
+      "[first / second] \"each with first and second irrigation\" (PUN-0001); \"First cutting of early sown oats\" (PUN-0004); \"second dose of nitrogen\" (PUN-0243)",
+      "[last / split_dose] \"last irrigation may be given\" (PUN-0092); \"Last dose of nitrogen\" (PUN-0118); \"Apply second half dose of nitrogen\" (PUN-0259); \"Soon after the last picking\" (PUN-0142)",
+      "[subsequent] \"do not repeat the insecticide of same group in subsequent sprays\" (PUN-0117); \"subsequent spray should be done at 10 days interval\" (PUN-0183)"
     ]
   },
-  "deviation_from_normal": {
+  "carrier_medium": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Comparison of real-time or forecast crop phenological progression against expected normal development.",
+    "description": "Non-entity carrier substance mixed with a pesticide, foliar fertilizer, biocontrol agent, or pest-destruction method (soil is excluded because Soil types (SOIL) is an active entity; water is included because no Water entity exists, while spray volume stays on Measurement > Quantity).",
     "values": [
-      "Ahead of normal",
-      "Near normal",
-      "Delayed"
+      "water",
+      "dry_sand",
+      "moist_sand",
+      "talc",
+      "kerosenized_water"
     ],
     "examples": [
-      "[Ahead / Near / Delayed] \"indicate whether crop development is: Ahead of normal; Near normal; or Delayed compared with normal development\" (IMD DCWC Manual, pp. 3, 6, 9)"
+      "[water] \"by using 200 litres of water per acre\" (PUN-0001); \"1/2 kg manganese sulphate in 100 litres of water per acre\" (PUN-0004)",
+      "[dry_sand / moist_sand] \"mixed... with 10 kg dry sand\" (PUN-0184); \"mixed with 20 kg of moist sand\" (PUN-0256)",
+      "[talc / kerosenized_water] \"Talc based formulation of Pseudomonas\" (PUN-0030); \"putting them into kerosenized water\" (PUN-0223)"
     ]
   },
-  "days_after_sowing": {
-    "kind": "numeric_unit",
-    "kindLabel": "Numeric + unit",
-    "description": "Crop age expressed as elapsed days or weeks since sowing, used to time herbicide sprays, thinning, and top-dressing.",
-    "format": "Numeric count/range + time unit relative to sowing (e.g., 30–35 days, 35–45 days, 45–55 days, 3 weeks)",
-    "placeholder": "e.g. 30–35 days or 3 weeks",
-    "examples": [
-      "[30–35 / 35–45 / 45–55 days] \"after 30-35 days of sowing\" (PUN-0012); \"at 35-45 days after sowing in case of normal sown... and 45-55 days after sowing for late sown wheat\" (PUN-0103)",
-      "[3 weeks] \"Give first irrigation and second dose of nitrogen to wheat crop of 3 weeks after sowing\" (PUN-0243)"
-    ]
-  },
-  "causal_agent_class": {
+  "time_role": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Taxonomic or etiological class of the pathogen, abiotic disorder, or arthropod pest.",
+    "description": "Functional role of a Time (TIME) or Time (TIME) > Season mention (Time owns all calendar dates, months, fortnights, weeks, seasons, DAS/relative offsets, repeat intervals, time-of-day expressions, forecast horizons/durations, pest occurrence windows, and crop/seedling/tree/egg ages).",
     "values": [
-      "Fungal",
-      "Bacterial",
-      "Viral",
-      "Nematode",
-      "Physiological/abiotic",
-      "Insecta",
-      "Arachnida",
-      "Other"
+      "calendar_window",
+      "season",
+      "relative_offset",
+      "repeat_interval",
+      "time_of_day",
+      "duration_or_age"
     ],
     "examples": [
-      "[Fungal / Bacterial / Physiological] \"Sclerotinia stem rot\" (PUN-0014); \"bacterial leaf blight\" (PUN-0118); \"Citrus canker\" (PUN-0262); \"parawilt disorder\" (PUN-0073)",
-      "[Insecta / Viral] \"Rice stem borers\" (PUN-0155); \"fall armyworm\" (PUN-0285); \"Tungro Virus\" [Viral] (IMD DCWC Manual, p. 10)"
+      "[calendar / season] \"25 October to 10 November\" (PUN-0023); \"during Kharif season\" (PUN-0012); \"next rabi season\" (PUN-0044)",
+      "[relative_offset / repeat] \"within 2 days of sowing\" (PUN-0001); \"after 30-35 days of sowing\" (PUN-0012); \"at weekly interval\" (PUN-0004); \"twice a week\" (PUN-0075)",
+      "[time_of_day / duration_or_age] \"Avoid harvesting during night\" (PUN-0106); \"in coming 4-5 days\" (PUN-0003); \"30 days old seedlings\" (PUN-0029); \"tree of 4-6 years old\" (PUN-0262)"
     ]
   },
-  "economic_threshold": {
+  "life_stage": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Actionable scouting or Economic Threshold Level (ETL) criterion that triggers chemical intervention (includes corpus LCC shade no. 4 criterion as listed in source table).",
+    "description": "Developmental stage of an insect pest or biocontrol organism (not covered by InsectPest or Other organisms subtypes).",
     "values": [
-      "more than 5% dead hearts (ETL)",
-      "damage exceeds 5% level",
-      "leaf damage reaches 10 percent (ETL)",
-      "25% plants producing squares",
-      "bollworm damage exceeds 5% of fruiting bodies",
-      "LCC shade no 4 (6 of 10 leaves lighter)"
+      "egg",
+      "larva",
+      "caterpillar",
+      "nymph",
+      "pupa",
+      "adult"
     ],
     "examples": [
-      "[5% dead hearts / 10% leaf damage] \"fields showing more than 5% dead hearts (Economic Threshold Level, ETL)\" (PUN-0155); \"when the leaf damage reaches 10 percent (ETL)\" (PUN-0175)",
-      "[25% squares / >5% fruiting bodies / LCC 4] \"when 25 % plants start producing squares\" + \"when bollworms damage exceeds 5% among freshly shed/intact fruiting bodies\" (PUN-0183); \"6 leaves out of 10 are lighter than shade no 4\" (PUN-0118)"
+      "[egg] \"Tricho-cards having 20,000 eggs of Corcyra cephalonica\" (PUN-0244, 6 recs)",
+      "[larva / caterpillar] \"The larvae of these insects bore into the stem\" (PUN-0155, 8 recs); \"Hairy caterpillar in Mash... grown-up caterpillars\" (PUN-0223)"
     ]
   },
-  "occurrence_window": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (months)",
-    "description": "Recurring seasonal month span during which a specific insect pest appears or causes peak crop damage.",
-    "values": [
-      "March–October (top borer)",
-      "June–October (Gurdaspur borer)",
-      "July–August (peak damage)",
-      "July–October (stem borer)"
-    ],
-    "examples": [
-      "[March–Oct / July–Aug] \"Top-borer: This pest appears from March to October and causes severe damage during July-August\" (PUN-0156)",
-      "[June–Oct / July–Oct] \"Gurdaspur borer: This borer appears from June to October\" (PUN-0212); \"Rice stem borers... cause damage from July to October\" (PUN-0155)"
-    ]
-  },
-  "risk_status": {
+  "behavior_resistance": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Binary thumb-rule risk output from the IMD DCWC Pest & Disease Module after comparing weather forecasts against pest thresholds.",
+    "description": "Pest feeding behavior, spatial infestation pattern, or insecticide resistance/resurgence trait.",
     "values": [
-      "No significant pest occurrence",
-      "Potential pest occurrence"
+      "gregarious",
+      "insecticide_resistance",
+      "pest_resurgence",
+      "patchy_infestation"
     ],
     "examples": [
-      "[DCWC Step 7] Decision output: Weather forecast crosses pest threshold? No -> \"No significant pest occurrence\" | Yes -> \"Potential pest occurrence\" (IMD DCWC Manual, p. 6)"
+      "[gregarious / patchy] \"When young, they feed gregariously... in scattered spots\" (PUN-0223); \"in case of fall armyworm in patches\" (PUN-0285)",
+      "[resistance / resurgence] \"faster development of resistance and resurgence of pests\" (PUN-0117, 3 recs)"
     ]
   },
-  "texture_class": {
+  "weed_type": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Physical particle-size texture class of agricultural soil governing micronutrient risk and herbicide safety.",
+    "description": "Botanical or agronomic category of weed (Weed is a flat entity with no Level-1 subtypes in Final Entity Table).",
     "values": [
-      "light textured",
-      "sandy loam",
+      "grassy",
+      "broadleaf",
+      "hardy_broadleaf",
+      "sedge",
+      "parasitic_contaminant"
+    ],
+    "examples": [
+      "[grassy / broadleaf] \"To control both grassy and broadleaf weeds apply Atlantis 3.6 WDG\" (PUN-0012)",
+      "[hardy_broadleaf] \"control of Kandia wali Palak (Jangli Palak) and other hardy broadleaf weeds\" (PUN-0103)",
+      "[parasitic_contaminant] \"Berseem seed should be free from Kashni seed\" (PUN-0047)"
+    ]
+  },
+  "functional_role": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Ecological or agricultural role of beneficial organisms (Other organisms is a flat entity with no Level-1 subtypes).",
+    "values": [
+      "biocontrol_parasitoid",
+      "biocontrol_host",
+      "biocontrol_antagonist",
+      "bio_inoculant"
+    ],
+    "examples": [
+      "[parasitoid / host] \"eggs of Corcyra cephalonica [host] parasitized... by Trichogramma chilonis [parasitoid]\" (PUN-0244)",
+      "[antagonist / bio_inoculant] \"Pseudomonas fluorescence... for control of wilt\" (PUN-0030); \"Inoculate the seed with Rhizobium culture\" (PUN-0023)"
+    ]
+  },
+  "soil_property": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Physical particle-size texture, chemical/pH reaction (calcareous/acidic/saline-alkali), or fertility/deficiency status of soil governing fertilizer dose, micronutrient risk, or herbicide restriction (Soil types (SOIL) is a flat entity with no Level-1 subtypes).",
+    "values": [
+      "light_textured",
+      "medium_textured",
+      "heavy_textured",
+      "sandy_loam",
       "loam",
-      "clay"
-    ],
-    "examples": [
-      "[light textured] \"In light textured soils in paddy-based system, the deficiency of manganese may appear\" (PUN-0004); \"Avoid the use of Shagun 21-11 and ACM-9 on light textured soils\" (PUN-0012)",
-      "[sandy loam / loam / clay] Standard soil texture classes retained from FINAL_ENTITY_TABLE Row 26 for broader multi-state advisories."
-    ]
-  },
-  "fertility_class": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Overall soil nutrient fertility status that determines basal NPK or amendment application rates.",
-    "values": [
-      "medium fertility",
-      "deficient",
-      "not stated"
-    ],
-    "examples": [
-      "[medium fertility] \"In medium fertility soils, apply 55 kg DAP/acre at sowing to irrigated wheat\" (PUN-0001)",
-      "[deficient] \"10 kg muriate of potash (only in deficient soils) per acre\" (PUN-0022); \"in sulphur deficient soils\" (PUN-0065)"
-    ]
-  },
-  "chemistry_class": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Chemical/pH reaction class of soil influencing micronutrient availability (especially iron chlorosis in calcareous soils).",
-    "values": [
+      "clay",
       "calcareous",
       "acidic",
-      "saline-alkali",
-      "neutral/alkaline",
-      "not stated"
+      "saline_alkali",
+      "neutral_alkaline",
+      "medium_fertility",
+      "nutrient_deficient"
     ],
     "examples": [
-      "[calcareous] \"Iron deficiency may be observed both in the ratoan and plant crop on light textured and calcareous soils\" (PUN-0063)",
-      "[acidic / saline-alkali / neutral] Broader chemical soil classes retained from FINAL_ENTITY_TABLE Row 26."
+      "[light_textured / calcareous] \"In light textured soils in paddy-based system\" (PUN-0004); \"Avoid the use of Shagun 21-11 and ACM-9 on light textured soils\" (PUN-0012); \"light textured and calcareous soils\" (PUN-0063)",
+      "[fertility / deficient] \"In medium fertility soils, apply 55 kg DAP/acre\" (PUN-0001); \"In potassium deficient soils\" (PUN-0020); \"particularly in sulphur deficient soils\" (PUN-0065)"
     ]
   },
-  "water_status": {
+  "nutrient_element": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Water balance status derived in IMD DCWC by comparing observed rainfall against Actual Evapotranspiration (AET).",
+    "description": "Specific nutrient element represented by SoilNutrientElements or implicated in a nutrient-deficient soil or crop physiological deficiency disorder (NOT used on Fertilizer, which already has Nitrogen, Phosphorus, Potassium, Compound, and Micronutrient subtypes).",
     "values": [
-      "Deficit",
-      "Adequate",
-      "Surplus"
+      "nitrogen",
+      "phosphorus",
+      "potassium",
+      "sulphur",
+      "iron",
+      "manganese",
+      "zinc"
     ],
     "examples": [
-      "[Deficit / Adequate / Surplus] Crop Stage Specific Water Status: Rainfall vs. AET / PET -> Deficit / Adequate / Surplus (IMD DCWC Manual, pp. 4, 6, 11)"
+      "[potassium / sulphur] \"In potassium deficient soils, apply 20 kg muriate of potash/acre\" (PUN-0020); \"particularly in sulphur deficient soils\" (PUN-0065)",
+      "[iron / manganese] \"Iron deficiency may be observed both in the ratoan and plant crop\" (PUN-0063); \"the deficiency of manganese may appear in berseem crop\" (PUN-0004)"
+    ]
+  },
+  "moisture_state": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Non-flooding moisture or dryness state on soil, fields, harvested produce, seed/planting material, crop residues, storage godowns, or water channels (flooding belongs on Natural_Disaster; 'water stress' disorder belongs on Disease > OtherDisease).",
+    "values": [
+      "deficit",
+      "optimum",
+      "dry",
+      "wet"
+    ],
+    "examples": [
+      "[deficit / optimum] \"Weeding the crop to save from nutrient and moisture stress\" (PUN-0259); \"fields should not be allowed to develop cracks\" (PUN-0062); \"When the soil attains the optimum moisture condition\" (PUN-0002); \"maintain the optimum grain moisture\" (PUN-0190)",
+      "[dry / wet] \"Cotton should be picked clean and dry\" + \"Do not keep the picked cotton in wet water channels\" + \"Store kapas in a dry godown\" (PUN-0142)"
+    ]
+  },
+  "weather_state": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Specific routine meteorological condition inside Weather > WeatherCondition, Humidity, or climate-qualified Location (LOC) governing irrigation, spraying, harvesting, or disease risk (severe hazards belong on Natural_Disaster).",
+    "values": [
+      "dry",
+      "clear",
+      "rainy",
+      "cloudy",
+      "sunny",
+      "humid",
+      "cold"
+    ],
+    "examples": [
+      "[dry / cold / clear] \"dry and cold weather expected in coming 4-5 days\" (PUN-0003); \"dry weather is expected\" (PUN-0033); \"Plan chemical spray when weather become clear\" (PUN-0064)",
+      "[rainy / cloudy / sunny] \"possible rainy weather during next 3-4 days\" (PUN-0045); \"If high humidity and cloudy weather persists\" (PUN-0123); \"at weekly interval on sunny days\" (PUN-0004)",
+      "[humid] \"in the entire state except humid areas\" (PUN-0023); \"At boot stage, if high humidity occurs\" (PUN-0224)"
     ]
   },
   "modality": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Directive polarity and execution phase of a management action — critical for separating positive advice from strict prohibitions.",
+    "description": "Directive polarity and execution phase of a management action—critical for separating positive agronomic advice from strict prohibitions.",
     "values": [
       "advised",
       "recommended",
@@ -1250,309 +617,464 @@ export const ATTRIBUTE_DEFINITIONS = {
       "complete",
       "stop",
       "avoid",
-      "do not"
+      "do_not"
     ],
     "examples": [
       "[advised / start / continue / complete] \"Farmers are advised to sow varieties...\" (PUN-0001); \"Start crushing/harvesting\" (PUN-0002); \"Continue sowing\" (PUN-0020); \"Complete the planting\" (PUN-0045)",
-      "[stop / avoid / do not] \"Stop irrigating the crop two weeks before harvesting\" (PUN-0044); \"Avoid irrigation in sarson/raya\" (PUN-0014); \"Do not pond water in the field\" (PUN-0118)"
+      "[stop / avoid / do_not] \"Stop irrigating the crop two weeks before harvesting\" (PUN-0044); \"Avoid irrigation in sarson/raya\" (PUN-0014); \"Do not pond water in the field\" (PUN-0118)"
     ]
   },
   "trigger_condition": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Underlying condition or decision driver that prompts the advised agronomic management action.",
+    "description": "Underlying condition or decision driver that prompts an advised agronomic management action.",
     "values": [
-      "weather-based",
-      "crop-stage-based",
-      "threshold/ETL-based",
-      "soil-condition-based",
-      "calendar-based"
+      "weather_based",
+      "crop_stage_based",
+      "threshold_etl_based",
+      "soil_condition_based",
+      "calendar_based"
     ],
     "examples": [
-      "[weather / calendar-based] \"Save the crop from frost by applying irrigation\" [weather] (PUN-0002); \"For wheat sown after 15th December\" [calendar] (PUN-0001)",
-      "[stage / ETL / soil-based] \"at the boot stage of the crop\" [stage] (PUN-0071); \"showing more than 5% dead hearts (ETL)\" [ETL] (PUN-0155); \"In potassium deficient soils\" [soil] (PUN-0020)"
+      "[weather / calendar_based] \"Save the crop from frost by applying irrigation\" [weather] (PUN-0002); \"For wheat sown after 15th December\" [calendar] (PUN-0001)",
+      "[stage / etl / soil_based] \"at the boot stage of the crop\" [stage] (PUN-0071); \"showing more than 5% dead hearts (ETL)\" [ETL] (PUN-0155); \"In potassium deficient soils\" [soil] (PUN-0020)"
     ]
   },
-  "measure_kind": {
+  "application_method": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Semantic category explaining what physical or agronomic property a Measurement span quantifies.",
+    "description": "Physical delivery technique used to apply a pesticide, fertilizer, or soil nutrient to crop, seed/planting material, soil, or tree trunk.",
     "values": [
-      "dose",
-      "rate",
-      "concentration",
-      "row spacing",
-      "depth",
-      "carrier volume",
-      "count",
-      "threshold",
-      "duration",
-      "area",
-      "seed rate"
+      "spray",
+      "foliar_spray",
+      "broadcast",
+      "drill",
+      "drench",
+      "soil_application",
+      "seed_treatment",
+      "inoculate_seed",
+      "paint",
+      "mix_with_sand",
+      "whorl_application",
+      "earth_up",
+      "preparatory_tillage"
     ],
     "examples": [
-      "[dose / carrier / concentration] \"@ 1.5 litre per acre\" [dose] + \"200 litres of water\" [carrier volume] (PUN-0001); \"0.5% manganese sulphate\" [concentration] (PUN-0004)",
-      "[spacing / depth / seed rate] \"40 kg seed per acre at 15 cm row spacing\" [seed rate / row spacing] (PUN-0243); \"20-25 cm deep trenches\" [depth] (PUN-0045)",
-      "[count / threshold] \"4 sprays\" [count] (PUN-0064); \"more than 5% dead hearts (ETL)\" [threshold] (PUN-0155)"
+      "[spray / broadcast / drill] \"Broadcast 45 kg urea\" (PUN-0001); \"drill 13 kg urea and 50 kg single superphosphate\" (PUN-0023); \"Spray 1 % ferrous sulphate solution\" (PUN-0063)",
+      "[drench / paint / whorl / sand] \"Drench the soil with Ridomil Gold\" + \"Paint the tree trunk with Bordeaux paint\" (PUN-0249); \"whorl application of insecticide mixture\" (PUN-0285); \"mixed with 20 kg of moist sand\" (PUN-0256)",
+      "[seed_treatment / inoculate / tillage] \"Treat the seed of pea\" (PUN-0030); \"Inoculate the berseem seed with Rhizobium\" (PUN-0047); \"with the preparatory tillage\" (PUN-0020)"
     ]
   },
-  "basis": {
+  "use_restriction": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Denominator or normalization basis of a Measurement value (distinguishes per-unit rates from absolute measurements).",
+    "description": "Safety prohibition or crop, cultivar, soil, seasonal, or drift contraindication restricting where or when a pesticide may be applied (e.g., not on named variety, not on light soils, no sorghum/maize after sulfosulfuron, seasonal pyrethroid cut-off, 2,4-D drift near cotton).",
     "values": [
-      "per acre",
-      "per tree",
-      "per litre",
-      "per kg seed",
-      "per plant",
-      "absolute"
+      "variety_restriction",
+      "light_soil_restriction",
+      "succeeding_crop_restriction",
+      "seasonal_cutoff",
+      "drift_hazard"
     ],
     "examples": [
-      "[per acre / per tree] \"55 kg DAP/acre\" (PUN-0001); \"25-50 kg/tree\" (PUN-0262)",
-      "[per litre / per kg seed / absolute] \"10 mg per liter of water\" (PUN-0073); \"15 g/kg seed\" (PUN-0030); \"20-25 cm deep trenches\" [absolute] (PUN-0045)"
+      "[variety / soil / succeeding_crop] \"Do not apply Accord Plus, Shagun 21-11 and ACM-9 on Unnat PBW 550... Avoid on light textured soils. Do not sow sorghum and maize during Kharif season where Sulfosulfuron has been used\" (PUN-0012)",
+      "[seasonal_cutoff / drift_hazard] \"Do not use synthetic pyrethroids on cotton... after mid-September\" (PUN-0092); \"avoid the application of this herbicide [2,4-D ester] in maize, if cotton is grown in the adjoining fields\" (PUN-0117)"
     ]
   },
-  "admin_level": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Administrative or agro-climatic granularity of a geographic mention in advisories or IMD DCWC forecasts.",
-    "values": [
-      "State",
-      "District",
-      "Region/zone",
-      "Sub-region",
-      "Panchayat"
-    ],
+  "concentration": {
+    "kind": "numeric_percent",
+    "kindLabel": "Numeric (float / %)",
+    "description": "Active ingredient strength or percentage embedded inside a commercial pesticide formulation name (distinct from standalone spray-solution concentrations on Measurement > Quantity via measurement_type=concentration).",
+    "format": "Numeric strength / active ingredient concentration embedded in a pesticide product name (e.g., 18.5, 480, 325, 85, 75, 50, 46, 30, 25, 20, 15, 3.6, 0.4, 0.3)",
+    "placeholder": "e.g. 18.5 or 39%",
     "examples": [
-      "[State / District] \"in entire state\" / \"Punjab\" (PUN-0020); \"Punjab Agricultural University, Ludhiana\" (PUN-0128); District-level DCWC selection (IMD DCWC Manual, p. 7)",
-      "[Region / Sub-region / Panchayat] \"South-Western Punjab\", \"sub-mountainous districts\" (PUN-0020); \"humid areas\" (PUN-0023); \"Panchayat-level weather forecasts\" (IMD DCWC Manual, p. 2)"
+      "[18.5 / 480 / 325 / 46] \"Coragen 18.5 SC\", \"Fame 480 SC\" (PUN-0155); \"Amistar Top 325 SC\", \"Kocide 46 DF\" (PUN-0071)",
+      "[30 / 85 / 3.6 / 0.4 / 0.3] \"Stomp 30 EC\", \"Awkira 85 WG\" (PUN-0001); \"Atlantis 3.6 WDG\" (PUN-0012); \"Ferterra 0.4 GR\" (PUN-0244); \"Fipronil 0.3 G\" (PUN-0184)"
     ]
   },
-  "time_type": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Structural type of a temporal expression used for scheduling sowing, spraying, irrigation, or meteorological analysis.",
-    "values": [
-      "calendar date",
-      "month",
-      "fortnight",
-      "week",
-      "Standard Meteorological Week (SMW)",
-      "sowing week",
-      "duration",
-      "relative-to-operation"
+  "substitution_rule": {
+    "kind": "flag_text",
+    "kindLabel": "Flag + Free text",
+    "description": "Captures conditional fertilizer swap rules where substituting one nutrient source alters the dose of another (e.g., SSP replacing DAP requires compensating urea; FYM reducing SSP dose).",
+    "flagOptions": [
+      "none",
+      "has_substitution_rule"
     ],
+    "format": "Flag (has_substitution_rule / none) + free text describing the substitute nutrient source and compensating dose",
+    "placeholder": "e.g. SSP for DAP + 20 kg urea per acre",
     "examples": [
-      "[calendar / month / fortnight / week] \"15th December\" (PUN-0001); \"second fortnight of October\" (PUN-0052); \"4th week of November\" (PUN-0020)",
-      "[duration / relative-to-operation] \"30-35 days after sowing\" (PUN-0012); \"two weeks before harvesting\" (PUN-0044); \"weekly intervals\" (PUN-0004)",
-      "[SMW / sowing week] Select Sowing Week / Standard Meteorological Week (SMW) (IMD DCWC Manual, pp. 7–8, 12)"
+      "[SSP for DAP + urea] \"if single superphosphate is used then apply 20 kg urea per acre\" (PUN-0001)",
+      "[FYM reduces SSP] \"If 6 tonnes of FYM has been applied then 125 kg superphosphate/acre will be sufficient [instead of 185 kg]\" (PUN-0047)"
     ]
   },
   "reference_event": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Agronomic anchor event relative to which a time offset or operational deadline is specified.",
+    "description": "Agronomic anchor event relative to which a time offset, schedule window, or operational deadline is specified (pairs with time_role=relative_offset on Time (TIME)).",
     "values": [
-      "after sowing",
-      "before sowing",
-      "at sowing",
-      "before harvesting",
-      "after harvesting",
-      "after cutting",
-      "after irrigation",
-      "after spraying"
+      "before_sowing",
+      "at_sowing",
+      "after_sowing",
+      "before_harvesting",
+      "after_harvesting",
+      "after_cutting",
+      "before_irrigation",
+      "with_irrigation",
+      "after_irrigation",
+      "after_spraying"
     ],
     "examples": [
       "[at / before / after sowing] \"at sowing\" (PUN-0001); \"before sowing\" (PUN-0023); \"within 2 days of sowing\" (PUN-0001); \"30-35 days after sowing\" (PUN-0012)",
-      "[harvesting / cutting / spraying] \"two weeks before harvesting\" (PUN-0044); \"Soon after the harvesting\" (PUN-0002); \"two weeks after the cutting\" (PUN-0036); \"within 24 hours after spray\" (PUN-0117)"
+      "[harvesting / cutting / spraying] \"two weeks before harvesting\" (PUN-0044); \"Soon after the harvesting\" (PUN-0002); \"two weeks after the cutting\" (PUN-0036); \"within 24 hours after spray\" (PUN-0117)",
+      "[irrigation] \"each with first and second irrigation\" (PUN-0001); \"after first irrigation\" (PUN-0012)"
+    ]
+  },
+  "season": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Official Indian cropping season associated with a crop cycle or seasonal time mention—Kharif (June–October), Rabi (October–March), or Zaid (March–June) (pairs with time_role=season on Time (TIME) > Season).",
+    "values": [
+      "kharif",
+      "rabi",
+      "zaid"
+    ],
+    "examples": [
+      "[kharif] \"Do not sow sorghum and maize during Kharif season where Sulfosulfuron has been used\" (PUN-0012)",
+      "[rabi] \"timely sowing of next rabi season crop\" (PUN-0044)",
+      "[zaid] Zaid Season (March–June, summer season between Rabi and Kharif)"
+    ]
+  },
+  "establishment_method": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Method by which a crop stand or planting material is planted or established in the field.",
+    "values": [
+      "direct_sowing",
+      "transplanting",
+      "broadcast",
+      "trench_planting",
+      "happy_seeder_super_seeder"
+    ],
+    "examples": [
+      "[transplanting / direct_sowing] \"Under late sowing, transplanting of gobhi sarson is more profitable than direct sowing\" (PUN-0029)",
+      "[trench / happy_seeder / broadcast] \"paired row trench planting method\" (PUN-0045); \"paddy straw managed with happy seeder & super seeder\" (PUN-0001); \"broadcast 1 kg seed of toria\" (PUN-0065)"
+    ]
+  },
+  "recommended_area": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Geographic recommendation zone or explicit exclusion zone stated for a cultivar or crop in advisories.",
+    "values": [
+      "entire_state",
+      "all_districts",
+      "south_western_punjab",
+      "sub_mountainous_districts",
+      "except_sub_mountainous_districts"
+    ],
+    "examples": [
+      "[entire_state / except_sub_mtn / sw_punjab] \"DBW 222 can also sow in the entire state except sub mountainous districts and PBW 803 is recommended for sowing in south western Punjab\" (PUN-0020)",
+      "[sub_mountainous / all_districts] \"Sow variety PBG 5 in the sub-mountainous districts of Punjab and varieties PBG 10 and PBG-7 in all the districts\" (PUN-0023)"
+    ]
+  },
+  "causal_agent_class": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Taxonomic or etiological class of a crop pathogen, abiotic/physiological disorder, or arthropod pest governing choice of control agent (aligns with Disease Level-1 subtypes FungalDisease–OtherDisease and InsectPest Level-1 subtypes InsectaPest–OtherPest).",
+    "values": [
+      "fungal",
+      "bacterial",
+      "viral",
+      "nematode",
+      "physiological_abiotic",
+      "insecta",
+      "arachnida",
+      "other"
+    ],
+    "examples": [
+      "[fungal / bacterial / physiological] \"Sclerotinia stem rot\" (PUN-0014); \"bacterial leaf blight\" (PUN-0118); \"Citrus canker\" (PUN-0262); \"parawilt disorder\" (PUN-0073)",
+      "[insecta / viral] \"Rice stem borers\" (PUN-0155); \"fall armyworm\" (PUN-0285); \"Tungro Virus\" [viral]"
+    ]
+  },
+  "hazard_type": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Physical category of an extreme crop-damaging meteorological or hydrological hazard (complements weather_state for routine weather and covers severe hazards on Natural_Disaster and WeatherWarning).",
+    "values": [
+      "frost",
+      "thunderstorm",
+      "gusty_winds",
+      "heavy_rain",
+      "hail",
+      "cold_wave",
+      "heat_wave",
+      "dense_fog",
+      "dry_spell",
+      "wet_spell",
+      "lightning",
+      "flood",
+      "drought"
+    ],
+    "examples": [
+      "[frost / thunderstorm / gusty_winds] \"Save the crop from frost by applying irrigation\" (PUN-0002); \"possible rainfall/thunderstorm/gusty winds during 5-7 October\" (PUN-0044)",
+      "[heavy_rain / flood] \"After heavy rains, the excess water should be drained\" (PUN-0075); \"If sugarcane fields get flooded with water\" (PUN-0063)",
+      "[dry_spell / wet_spell / heat_cold_wave] Multi-day dry spell, wet spell, heat wave, and cold wave hazards in crop advisories"
+    ]
+  },
+  "favourability": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Evaluative assessment of whether prevailing or forecast weather helps or hinders a farm operation (e.g., picking, harvesting) or triggers a pest/disease outbreak (e.g., false smut, leaf roller).",
+    "values": [
+      "favourable",
+      "unfavourable",
+      "ideal"
+    ],
+    "examples": [
+      "[favourable] \"Prevailing weather is favourable for false smut\" (PUN-0071); \"Due to favorable weather, monitor the infestation of rice leaf roller\" (PUN-0184)",
+      "[ideal] \"Weather would remain ideal for picking of mature crops during the period\" (PUN-0051)",
+      "[unfavourable] Weather conditions adverse to crop stage development or field operations"
+    ]
+  },
+  "admin_level": {
+    "kind": "enum",
+    "kindLabel": "Fixed Dropdown (enum)",
+    "description": "Administrative or agro-climatic granularity of a geographic mention scoping where an advisory applies.",
+    "values": [
+      "state",
+      "district",
+      "region_zone",
+      "sub_region",
+      "panchayat"
+    ],
+    "examples": [
+      "[state / district] \"in entire state\" / \"Punjab\" (PUN-0020); \"Punjab Agricultural University, Ludhiana\" (PUN-0128)",
+      "[region / sub_region / panchayat] \"South-Western Punjab\", \"sub-mountainous districts\" (PUN-0020); \"humid areas\" (PUN-0023); Panchayat-level advisories"
     ]
   }
 };
 
 export const ENTITY_ALLOWED_ATTRIBUTES = {
-  "Agri_Waste": [],
-  "Agricultural infrastructure (AGFA)": [],
+  "Agri_Waste": [
+    "moisture_state"
+  ],
+  "Agricultural infrastructure (AGFA)": [
+    "moisture_state"
+  ],
   "Agricultural machinery (AGEQ)": [],
   "Crop": [
-    "crop_category",
-    "season",
-    "duration_class",
+    "crop_subtype",
     "water_regime",
-    "sowing_timeliness",
+    "sowing_window",
+    "planting_cycle",
+    "maturity_group",
+    "season",
     "establishment_method",
-    "role_in_system"
+    "recommended_area"
   ],
-  "CropGrowthStage": [
-    "phenology_basis",
-    "deviation_from_normal",
-    "days_after_sowing"
-  ],
+  "CropGrowthStage": [],
   "Cultivar (CUL)": [
-    "release_institution",
-    "suitability_regime",
-    "recommended_area",
-    "special_trait"
+    "crop_subtype",
+    "water_regime",
+    "sowing_window",
+    "maturity_group",
+    "resistance_trait",
+    "recommended_area"
   ],
   "Disease": [
-    "causal_agent_class",
-    "economic_threshold",
-    "occurrence_window",
-    "risk_status"
+    "severity",
+    "certainty",
+    "causal_agent_class"
   ],
   "Fertilizer": [
-    "nutrient_grade",
-    "dose_unit",
-    "dose_basis",
+    "formulation_type",
+    "application_sequence",
+    "carrier_medium",
     "application_method",
-    "application_timing",
-    "soil_condition_trigger",
     "substitution_rule"
   ],
-  "Field_Area": [],
+  "Field_Area": [
+    "water_regime",
+    "moisture_state"
+  ],
   "InsectPest": [
-    "causal_agent_class",
-    "economic_threshold",
-    "occurrence_window",
-    "risk_status"
+    "severity",
+    "certainty",
+    "life_stage",
+    "behavior_resistance",
+    "causal_agent_class"
   ],
   "Location (LOC)": [
+    "weather_state",
     "admin_level"
   ],
   "Management Action": [
+    "intensity",
+    "application_sequence",
+    "carrier_medium",
     "modality",
-    "trigger_condition"
+    "trigger_condition",
+    "application_method",
+    "establishment_method"
   ],
   "Measurement": [
+    "value",
+    "min",
+    "max",
     "unit",
-    "measure_kind",
-    "basis"
+    "per_unit",
+    "measurement_type"
   ],
-  "Money": [],
+  "Money": [
+    "value",
+    "min",
+    "max",
+    "unit"
+  ],
   "Natural_Disaster": [
-    "hazard_type",
+    "intensity",
     "severity",
-    "fog_class",
-    "criterion_basis",
-    "spatial_extent"
+    "certainty",
+    "hazard_type"
   ],
   "Organization (ORG)": [],
-  "Other organisms (OTHER)": [],
-  "Part": [],
+  "Other organisms (OTHER)": [
+    "carrier_medium",
+    "life_stage",
+    "functional_role"
+  ],
+  "Part": [
+    "severity"
+  ],
   "Person": [],
   "Pesticide": [
     "formulation_type",
-    "concentration",
-    "dose_unit",
-    "dose_basis",
-    "carrier_water_volume",
-    "application_method",
+    "pesticide_origin",
     "application_timing",
-    "number_of_applications",
-    "use_restriction"
+    "application_sequence",
+    "carrier_medium",
+    "application_method",
+    "use_restriction",
+    "concentration"
   ],
-  "Products (PRO)": [],
-  "SeedOrPlantingMaterial": [],
+  "Products (PRO)": [
+    "moisture_state"
+  ],
+  "SeedOrPlantingMaterial": [
+    "severity",
+    "crop_subtype",
+    "sowing_window",
+    "moisture_state",
+    "establishment_method"
+  ],
   "Soil types (SOIL)": [
-    "texture_class",
-    "fertility_class",
-    "chemistry_class",
-    "water_status"
+    "soil_property",
+    "nutrient_element",
+    "moisture_state"
   ],
-  "SoilNutrientElements": [],
-  "Symptom": [],
+  "SoilNutrientElements": [
+    "application_sequence",
+    "nutrient_element",
+    "application_method"
+  ],
+  "Symptom": [
+    "severity",
+    "certainty"
+  ],
   "Time (TIME)": [
-    "time_type",
+    "time_role",
     "reference_event",
     "season"
   ],
-  "Water bodies (WATBO)": [],
+  "Water bodies (WATBO)": [
+    "moisture_state"
+  ],
   "Weather": [
-    "sky_condition",
-    "observation_status",
-    "forecast_horizon",
-    "favourability",
-    "expression",
-    "intensity_class",
-    "spatial_distribution",
-    "probability_of_occurrence",
-    "departure_from_normal",
-    "accumulation_period",
-    "humidity_type",
-    "aggregation",
-    "parameter",
-    "value_form",
-    "cardinal_value",
-    "unit"
+    "intensity",
+    "certainty",
+    "value",
+    "min",
+    "max",
+    "unit",
+    "weather_state",
+    "favourability"
   ],
   "WeatherWarning": [
-    "warning_level",
-    "colour_code",
-    "hazard_subject",
-    "validity_period",
-    "issuing_agency"
+    "severity",
+    "certainty",
+    "hazard_type"
   ],
-  "Weed": []
+  "Weed": [
+    "severity",
+    "weed_type"
+  ]
 };
 
 export const SUBTYPE_ALLOWED_ATTRIBUTES = {
   "Weather::WeatherCondition": [
-    "observation_status",
-    "forecast_horizon",
+    "intensity",
+    "certainty",
+    "weather_state",
     "favourability"
   ],
   "Weather::Meteorological parameters > Rainfall": [
-    "observation_status",
-    "expression",
-    "intensity_class",
-    "spatial_distribution",
-    "probability_of_occurrence",
-    "departure_from_normal",
-    "accumulation_period",
+    "intensity",
+    "certainty",
+    "value",
+    "min",
+    "max",
     "unit"
   ],
   "Weather::Meteorological parameters > Humidity": [
-    "observation_status",
-    "expression",
-    "humidity_type",
-    "aggregation",
-    "unit"
+    "intensity",
+    "certainty",
+    "value",
+    "min",
+    "max",
+    "unit",
+    "weather_state"
   ],
   "Weather::Meteorological parameters > Temp": [
-    "observation_status",
-    "departure_from_normal",
-    "parameter",
-    "value_form",
+    "value",
+    "min",
+    "max",
     "unit"
   ],
   "Weather::Meteorological parameters > WindSpeed": [
-    "observation_status",
-    "value_form",
+    "intensity",
+    "value",
+    "min",
+    "max",
     "unit"
   ],
   "Weather::Meteorological parameters > WindDirection": [
-    "expression",
-    "value_form",
-    "cardinal_value",
+    "value",
+    "min",
+    "max",
     "unit"
   ],
   "Weather::Meteorological parameters > CloudCover": [
-    "sky_condition",
-    "observation_status",
-    "value_form",
+    "value",
+    "min",
+    "max",
     "unit"
   ],
+  "Disease::OtherDisease": [
+    "severity",
+    "certainty",
+    "nutrient_element",
+    "causal_agent_class"
+  ],
   "Time (TIME)::Season": [
-    "season",
-    "time_type",
-    "reference_event"
+    "time_role",
+    "season"
   ]
 };
 
 /**
  * Returns the ordered list of allowed attribute keys for a given entity type
  * and optional subcategory (including Level-2 paths like
- * "Meteorological parameters > Rainfall").
+ * "Meteorological parameters > Rainfall" and subtype-specific attributes like
+ * Disease > OtherDisease -> nutrient_element).
  */
 export function getAllowedAttributes(entityType, subtype) {
   if (!entityType) return [];
@@ -1561,11 +1083,6 @@ export function getAllowedAttributes(entityType, subtype) {
     if (SUBTYPE_ALLOWED_ATTRIBUTES[key]) {
       return SUBTYPE_ALLOWED_ATTRIBUTES[key];
     }
-  }
-  // Bare Time (TIME) without Season subtype carries time_type and reference_event;
-  // season / season_value applies specifically to Time (TIME) > Season.
-  if (entityType === 'Time (TIME)' && !subtype) {
-    return ['time_type', 'reference_event'];
   }
   return ENTITY_ALLOWED_ATTRIBUTES[entityType] || [];
 }
@@ -1581,8 +1098,7 @@ export function getAttributeDescription(attrKey) {
 /**
  * Returns the fixed dropdown options for an enum attribute, scoped to the
  * active entity type and subtype when the attribute defines per-target values
- * (e.g., unit, expression, departure_from_normal, value_form, observation_status,
- * dose_unit, dose_basis, application_method, application_timing).
+ * (e.g., unit scoped for Weather parameters, Money, and Measurement).
  */
 export function getAttributeOptions(attrKey, entityType, subtype) {
   const def = ATTRIBUTE_DEFINITIONS[attrKey];
@@ -1606,12 +1122,14 @@ export function parseFlagTextValue(val) {
   const s = String(val).trim();
   if (!s) return { flag: '', detail: '' };
   if (s === 'none') return { flag: 'none', detail: '' };
-  if (s === FLAG_TEXT_PREFIX) return { flag: FLAG_TEXT_PREFIX, detail: '' };
-  if (s.startsWith(`${FLAG_TEXT_PREFIX}:`)) {
-    return {
-      flag: FLAG_TEXT_PREFIX,
-      detail: s.slice(FLAG_TEXT_PREFIX.length + 1).trim(),
-    };
+  for (const prefix of [FLAG_TEXT_PREFIX, LEGACY_FLAG_TEXT_PREFIX]) {
+    if (s === prefix) return { flag: FLAG_TEXT_PREFIX, detail: '' };
+    if (s.startsWith(`${prefix}:`)) {
+      return {
+        flag: FLAG_TEXT_PREFIX,
+        detail: s.slice(prefix.length + 1).trim(),
+      };
+    }
   }
   return { flag: '', detail: '' };
 }
@@ -1619,7 +1137,7 @@ export function parseFlagTextValue(val) {
 export function formatFlagTextValue(flag, detail = '') {
   if (!flag) return undefined;
   if (flag === 'none') return 'none';
-  if (flag === FLAG_TEXT_PREFIX) {
+  if (flag === FLAG_TEXT_PREFIX || flag === LEGACY_FLAG_TEXT_PREFIX) {
     const cleanDetail = String(detail || '').trim();
     return cleanDetail ? `${FLAG_TEXT_PREFIX}: ${cleanDetail}` : FLAG_TEXT_PREFIX;
   }
@@ -1631,20 +1149,36 @@ export function isValidAttributeValue(attrKey, val, entityType, subtype) {
   const def = ATTRIBUTE_DEFINITIONS[attrKey];
   if (!def) return false;
 
+  if (def.kind === 'number') {
+    if (typeof val === 'number') return Number.isFinite(val);
+    const s = String(val).trim();
+    return NUMERIC_PATTERN.test(s) && Number.isFinite(Number(s));
+  }
+
+  if (def.kind === 'numeric_or_ratio') {
+    if (typeof val === 'number') return Number.isFinite(val);
+    const s = String(val).trim();
+    return (
+      (NUMERIC_PATTERN.test(s) && Number.isFinite(Number(s))) ||
+      RATIO_PATTERN.test(s)
+    );
+  }
+
   if (def.kind === 'numeric_percent') {
     if (typeof val === 'number') return Number.isFinite(val) && val >= 0;
     const s = String(val).trim();
     return NUMERIC_PERCENT_PATTERN.test(s);
   }
 
-  if (def.kind === 'numeric_unit') {
-    const s = String(val).trim();
-    return NUMERIC_UNIT_PATTERN.test(s);
-  }
-
   if (def.kind === 'flag_text') {
     const s = String(val).trim();
-    return s === 'none' || s === FLAG_TEXT_PREFIX || s.startsWith(`${FLAG_TEXT_PREFIX}:`);
+    return (
+      s === 'none' ||
+      s === FLAG_TEXT_PREFIX ||
+      s.startsWith(`${FLAG_TEXT_PREFIX}:`) ||
+      s === LEGACY_FLAG_TEXT_PREFIX ||
+      s.startsWith(`${LEGACY_FLAG_TEXT_PREFIX}:`)
+    );
   }
 
   const options = getAttributeOptions(attrKey, entityType, subtype);
@@ -1655,13 +1189,18 @@ export function isValidAttributeValue(attrKey, val, entityType, subtype) {
 export function parseAttributeValue(attrKey, val, entityType, subtype) {
   if (!isValidAttributeValue(attrKey, val, entityType, subtype)) return undefined;
   const def = ATTRIBUTE_DEFINITIONS[attrKey];
+  if (def.kind === 'number') {
+    return typeof val === 'number' ? val : Number(String(val).trim());
+  }
+  if (def.kind === 'numeric_or_ratio') {
+    if (typeof val === 'number') return val;
+    const s = String(val).trim();
+    return NUMERIC_PATTERN.test(s) ? Number(s) : s;
+  }
   if (def.kind === 'numeric_percent') {
     if (typeof val === 'number') return val;
     const s = String(val).trim();
     return s.endsWith('%') ? s : Number(s);
-  }
-  if (def.kind === 'numeric_unit') {
-    return String(val).trim();
   }
   if (def.kind === 'flag_text') {
     const { flag, detail } = parseFlagTextValue(val);
