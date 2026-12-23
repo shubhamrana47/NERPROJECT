@@ -293,210 +293,179 @@ test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities ma
   }
 });
 
-test('attribute schema is synced verbatim with Attributes_Table_Merged.docx (41 mandatory attributes & scoped values)', () => {
-  assert.equal(Object.keys(ATTRIBUTE_DEFINITIONS).length, 41, '41 attribute definitions synced with Attributes_Table_Merged.docx');
+test('attribute schema is synced verbatim with AgNER_Entity_Attribute_Relation_Separation_Guide.docx (16 pure contextual attributes)', () => {
+  assert.equal(
+    Object.keys(ATTRIBUTE_DEFINITIONS).length,
+    16,
+    '16 pure contextual attribute definitions synced with AgNER_Entity_Attribute_Relation_Separation_Guide.docx'
+  );
   assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 30, '30 active entities configured');
-  assert.equal(Object.keys(SUBTYPE_ALLOWED_ATTRIBUTES).length, 10, '10 subtype-scoped attribute sets (7 Weather + Disease > OtherDisease + Location > District + Time > Season)');
+  assert.equal(
+    Object.keys(SUBTYPE_ALLOWED_ATTRIBUTES).length,
+    7,
+    '7 Weather subtype-scoped attribute sets (WeatherCondition + 6 Meteorological parameters)'
+  );
 
-  // Weather subtype scoping (weather_state removed from WeatherCondition; retained on Humidity)
+  // Weather subtype scoping (pure contextual attributes only; Temp/WindDirection/CloudCover have none)
   assert.deepEqual(getAllowedAttributes('Weather', 'WeatherCondition'), [
     'intensity',
     'certainty',
-    'favourability',
   ]);
-  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > CloudCover'), [
-    'value',
-    'min',
-    'max',
-    'unit',
-  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > CloudCover'), []);
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Rainfall'), [
     'intensity',
     'certainty',
-    'value',
-    'min',
-    'max',
-    'unit',
   ]);
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Humidity'), [
     'intensity',
     'certainty',
-    'value',
-    'min',
-    'max',
-    'unit',
     'weather_state',
   ]);
-  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Temp'), [
-    'value',
-    'min',
-    'max',
-    'unit',
-  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Temp'), []);
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > WindSpeed'), [
     'intensity',
-    'value',
-    'min',
-    'max',
-    'unit',
   ]);
-  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > WindDirection'), [
-    'value',
-    'min',
-    'max',
-    'unit',
-  ]);
+  assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > WindDirection'), []);
 
   // Top-level & subtype-specific entity attribute assignments
-  assert.deepEqual(getAllowedAttributes('WeatherWarning'), ['severity', 'certainty', 'hazard_type']);
-  assert.deepEqual(getAllowedAttributes('Natural_Disaster'), ['intensity', 'severity', 'certainty', 'hazard_type']);
+  assert.deepEqual(getAllowedAttributes('WeatherWarning'), ['severity', 'certainty']);
+  assert.deepEqual(getAllowedAttributes('Natural_Disaster'), ['intensity', 'severity', 'certainty']);
   assert.deepEqual(getAllowedAttributes('Pesticide', 'Herbicide'), [
-    'formulation_type', 'pesticide_origin', 'application_timing', 'application_sequence',
-    'carrier_medium', 'application_method', 'use_restriction', 'concentration',
+    'application_timing', 'application_sequence',
   ]);
   assert.deepEqual(getAllowedAttributes('Fertilizer', 'CompoundFertilizer'), [
-    'formulation_type', 'application_sequence', 'carrier_medium', 'application_method', 'substitution_rule',
+    'application_sequence',
   ]);
   assert.deepEqual(getAllowedAttributes('Crop', 'FieldCrop'), [
-    'crop_subtype', 'water_regime', 'sowing_window', 'planting_cycle',
-    'maturity_group', 'establishment_method', 'recommended_area',
+    'sowing_window', 'water_regime', 'crop_subtype', 'maturity_group', 'planting_cycle',
   ]);
   assert.deepEqual(getAllowedAttributes('Cultivar (CUL)'), [
-    'crop_subtype', 'water_regime', 'sowing_window', 'maturity_group',
-    'resistance_trait', 'recommended_area',
+    'sowing_window', 'water_regime', 'crop_subtype', 'maturity_group',
   ]);
   assert.deepEqual(getAllowedAttributes('SeedOrPlantingMaterial'), [
-    'severity', 'crop_subtype', 'sowing_window', 'moisture_state', 'establishment_method',
+    'severity', 'sowing_window', 'crop_subtype', 'moisture_state',
   ]);
   assert.deepEqual(getAllowedAttributes('Disease', 'FungalDisease'), [
     'severity', 'certainty',
   ]);
   assert.deepEqual(getAllowedAttributes('Disease', 'OtherDisease'), [
-    'severity', 'certainty', 'nutrient_element',
+    'severity', 'certainty',
   ]);
   assert.deepEqual(getAllowedAttributes('InsectPest', 'InsectaPest'), [
-    'severity', 'certainty', 'life_stage', 'behavior_resistance',
+    'severity', 'certainty',
   ]);
   assert.deepEqual(getAllowedAttributes('Symptom'), ['severity', 'certainty']);
   assert.deepEqual(getAllowedAttributes('Part'), ['severity']);
-  assert.deepEqual(getAllowedAttributes('Weed'), ['severity', 'weed_type']);
-  assert.deepEqual(getAllowedAttributes('Other organisms (OTHER)'), [
-    'carrier_medium', 'life_stage', 'functional_role',
-  ]);
+  assert.deepEqual(getAllowedAttributes('Weed'), ['severity']);
   assert.deepEqual(getAllowedAttributes('Soil types (SOIL)'), [
-    'soil_property', 'nutrient_element', 'moisture_state',
+    'soil_property', 'moisture_state',
   ]);
   assert.deepEqual(getAllowedAttributes('SoilNutrientElements'), [
-    'application_sequence', 'nutrient_element', 'application_method',
+    'application_sequence',
   ]);
   assert.deepEqual(getAllowedAttributes('Management Action'), [
-    'intensity', 'application_sequence', 'carrier_medium', 'modality',
-    'trigger_condition', 'application_method', 'establishment_method',
+    'modality', 'intensity', 'application_sequence',
   ]);
-  assert.deepEqual(getAllowedAttributes('Measurement', 'Quantity'), [
-    'value', 'min', 'max', 'unit', 'per_unit', 'measurement_type',
-  ]);
-  assert.deepEqual(getAllowedAttributes('Measurement', 'Other_Quantity'), [
-    'value', 'min', 'max', 'unit', 'per_unit', 'measurement_type',
-  ]);
-  assert.deepEqual(getAllowedAttributes('Money'), ['value', 'min', 'max', 'unit']);
+  assert.deepEqual(getAllowedAttributes('Measurement', 'Quantity'), ['measurement_type']);
+  assert.deepEqual(getAllowedAttributes('Measurement', 'Other_Quantity'), ['measurement_type']);
   assert.deepEqual(getAllowedAttributes('Field_Area'), ['water_regime', 'moisture_state']);
   assert.deepEqual(getAllowedAttributes('Products (PRO)'), ['moisture_state']);
   assert.deepEqual(getAllowedAttributes('Agri_Waste'), ['moisture_state']);
   assert.deepEqual(getAllowedAttributes('Agricultural infrastructure (AGFA)'), ['moisture_state']);
   assert.deepEqual(getAllowedAttributes('Water bodies (WATBO)'), ['moisture_state']);
-  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['weather_state', 'admin_level']);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['weather_state']);
   assert.deepEqual(getAllowedAttributes('Location (LOC)', 'District'), ['weather_state']);
-  assert.deepEqual(getAttributeOptions('admin_level', 'Location (LOC)'), ['state', 'region_zone', 'sub_region', 'panchayat']);
-  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_role', 'reference_event']);
+  assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_role']);
   assert.deepEqual(getAllowedAttributes('Time (TIME)', 'Season'), ['time_role']);
-  assert.equal(ATTRIBUTE_DEFINITIONS.season, undefined, 'season removed per updated doc');
-  assert.equal(ATTRIBUTE_DEFINITIONS.causal_agent_class, undefined, 'causal_agent_class removed per updated doc');
 
-  // Entities with no attributes in Attributes_Table_Merged.docx
+  // Removed relation-overlapping, backend-derived, KB-lookup, and sparse attributes
+  for (const removed of [
+    'value',
+    'min',
+    'max',
+    'unit',
+    'per_unit',
+    'recommended_area',
+    'application_method',
+    'trigger_condition',
+    'use_restriction',
+    'reference_event',
+    'establishment_method',
+    'substitution_rule',
+    'carrier_medium',
+    'nutrient_element',
+    'formulation_type',
+    'concentration',
+    'admin_level',
+    'pesticide_origin',
+    'hazard_type',
+    'weed_type',
+    'resistance_trait',
+    'life_stage',
+    'behavior_resistance',
+    'functional_role',
+    'favourability',
+    'season',
+    'causal_agent_class',
+  ]) {
+    assert.equal(ATTRIBUTE_DEFINITIONS[removed], undefined, `Removed attribute "${removed}" is absent`);
+  }
+
+  // Entities with no manual contextual attributes in Section 7 table
   for (const unattributed of [
     'Agricultural machinery (AGEQ)',
     'CropGrowthStage',
+    'Money',
     'Organization (ORG)',
+    'Other organisms (OTHER)',
     'Person',
   ]) {
-    assert.deepEqual(getAllowedAttributes(unattributed), [], `${unattributed} has no defined attributes`);
+    assert.deepEqual(getAllowedAttributes(unattributed), [], `${unattributed} has no defined manual attributes`);
   }
 
-  // Context-scoped dropdown options for unit
-  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > Temp'), ['°C', '°F']);
-  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > Rainfall'), ['mm', 'cm']);
-  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > Humidity'), ['%']);
-  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > WindSpeed'), ['km/h', 'm/s', 'knots']);
-  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > WindDirection'), ['°']);
-  assert.deepEqual(getAttributeOptions('unit', 'Weather', 'Meteorological parameters > CloudCover'), ['octa', '%']);
-  assert.deepEqual(getAttributeOptions('unit', 'Money'), ['INR']);
-  assert.ok(getAttributeOptions('unit', 'Measurement', 'Quantity').includes('quintal'));
-  assert.ok(getAttributeOptions('unit', 'Measurement', 'Quantity').includes('°F'));
-
-  // Special non-enum kinds validation
-  assert.equal(isValidAttributeValue('value', '55'), true);
-  assert.equal(isValidAttributeValue('value', '1.5'), true);
-  assert.equal(isValidAttributeValue('value', '13:0:45'), true);
-  assert.equal(isValidAttributeValue('value', 'abc'), false);
-  assert.equal(parseAttributeValue('value', '55'), 55);
-  assert.equal(parseAttributeValue('value', '13:0:45'), '13:0:45');
-
-  assert.equal(isValidAttributeValue('min', '10'), true);
-  assert.equal(isValidAttributeValue('min', '-4.5'), true);
-  assert.equal(isValidAttributeValue('min', '10:20'), false);
-  assert.equal(parseAttributeValue('min', '10.5'), 10.5);
-
-  assert.equal(isValidAttributeValue('max', '50'), true);
-  assert.equal(isValidAttributeValue('max', 'not-num'), false);
-
-  assert.equal(isValidAttributeValue('concentration', '18.5'), true);
-  assert.equal(isValidAttributeValue('concentration', '39%'), true);
-  assert.equal(isValidAttributeValue('concentration', 'abc'), false);
-  assert.equal(parseAttributeValue('concentration', '18.5'), 18.5);
-  assert.equal(parseAttributeValue('concentration', '39%'), '39%');
-
-  assert.equal(isValidAttributeValue('substitution_rule', 'none'), true);
-  assert.equal(isValidAttributeValue('substitution_rule', 'has_substitution_rule'), true);
-  assert.equal(isValidAttributeValue('substitution_rule', 'has_substitution_rule: SSP for DAP + 20 kg urea/acre'), true);
-  assert.equal(isValidAttributeValue('substitution_rule', 'has substitution rule: legacy format'), true);
-  assert.equal(isValidAttributeValue('substitution_rule', 'random text'), false);
-
-  // Subtype-aware attribute pruning: Rainfall -> Temp drops Rainfall-only intensity & unit 'mm', keeps value
-  const pruned = filterAttributesForEntity(
+  // Subtype-aware attribute pruning: Humidity -> Rainfall keeps intensity & certainty, drops weather_state
+  const prunedHumToRain = filterAttributesForEntity(
     'Weather',
-    { value: 32, intensity: 'heavy', unit: 'mm' },
+    { intensity: 'high', certainty: 'observed', weather_state: 'humid' },
+    'Meteorological parameters > Rainfall'
+  );
+  assert.deepEqual(prunedHumToRain.attributes, { intensity: 'high', certainty: 'observed' });
+  assert.equal(prunedHumToRain.droppedCount, 1);
+
+  // Subtype-aware attribute pruning: Rainfall -> WindSpeed keeps intensity, drops certainty
+  const prunedRainToWind = filterAttributesForEntity(
+    'Weather',
+    { intensity: 'heavy', certainty: 'expected' },
+    'Meteorological parameters > WindSpeed'
+  );
+  assert.deepEqual(prunedRainToWind.attributes, { intensity: 'heavy' });
+  assert.equal(prunedRainToWind.droppedCount, 1);
+
+  // Subtype-aware attribute pruning: Rainfall -> Temp drops all contextual attributes
+  const prunedRainToTemp = filterAttributesForEntity(
+    'Weather',
+    { intensity: 'heavy', certainty: 'expected' },
     'Meteorological parameters > Temp'
   );
-  assert.deepEqual(pruned.attributes, { value: 32 });
-  assert.equal(pruned.droppedCount, 2);
+  assert.equal(prunedRainToTemp.attributes, undefined);
+  assert.equal(prunedRainToTemp.droppedCount, 2);
 
-  // Subtype-aware attribute pruning: Disease > OtherDisease -> FungalDisease drops nutrient_element, keeps severity
-  const prunedDisease = filterAttributesForEntity(
-    'Disease',
-    { severity: 'moderate', nutrient_element: 'iron' },
-    'FungalDisease'
-  );
-  assert.deepEqual(prunedDisease.attributes, { severity: 'moderate' });
-  assert.equal(prunedDisease.droppedCount, 1);
-
-  // Every single attribute carries a valid kind and non-empty verbatim description
+  // Every single attribute is a fixed enum dropdown with non-empty verbatim description & options
   for (const [attrKey, def] of Object.entries(ATTRIBUTE_DEFINITIONS)) {
-    assert.ok(
-      ['enum', 'number', 'numeric_or_ratio', 'numeric_percent', 'flag_text'].includes(def.kind),
-      `Attribute "${attrKey}" has supported kind`
-    );
+    assert.equal(def.kind, 'enum', `Attribute "${attrKey}" is Fixed Dropdown (enum)`);
     assert.ok(
       typeof def.description === 'string' && def.description.length > 15,
       `Attribute "${attrKey}" carries verbatim description`
     );
     assert.equal(getAttributeDescription(attrKey), def.description);
-    if (def.kind === 'enum') {
-      assert.ok(Array.isArray(def.values) && def.values.length > 0, `Enum "${attrKey}" has options`);
-    }
+    assert.ok(Array.isArray(def.values) && def.values.length > 0, `Enum "${attrKey}" has options`);
+    assert.deepEqual(getAttributeOptions(attrKey), def.values);
+    assert.equal(isValidAttributeValue(attrKey, def.values[0]), true);
+    assert.equal(parseAttributeValue(attrKey, def.values[0]), def.values[0]);
+    assert.equal(isValidAttributeValue(attrKey, '__invalid__'), false);
   }
 
-  assert.equal(cleanAttributes({ water_regime: 'irrigated', concentration: 18.5, empty: '', nil: null }).water_regime, 'irrigated');
+  assert.equal(cleanAttributes({ water_regime: 'irrigated', empty: '', nil: null }).water_regime, 'irrigated');
   assert.equal(cleanAttributes({ a: '', b: null }), undefined);
 });
 
@@ -635,7 +604,7 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
   const attrPanel = palette.querySelector('[data-testid="entity-attributes-panel"]');
   assert.ok(attrPanel, 'Attributes panel renders');
   const attrInputs = [...attrPanel.querySelectorAll('[data-attr-input]')];
-  assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All 7 Crop attributes render');
+  assert.equal(attrInputs.length, getAllowedAttributes('Crop').length, 'All 5 Crop attributes render');
 
   // Hovering an attribute name shows its verbatim description tooltip
   const waterRegimeLabel = attrPanel.querySelector('[data-attr-label="water_regime"]');
@@ -716,59 +685,61 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
     rainfallOpt.click();
   });
 
-  // Verify Weather > Meteorological parameters > Rainfall attributes & Rainfall-scoped unit options (mm, cm)
+  // Verify Weather > Meteorological parameters > Rainfall attributes (intensity, certainty)
   assert.ok(
     palette.querySelector('[data-testid="attributes-change-type-btn"]').textContent.includes('Meteorological parameters › Rainfall')
   );
-  const unitSelect = palette.querySelector('[data-attr-input="unit"]');
-  const unitOptions = [...unitSelect.querySelectorAll('option')].map((o) => o.value).filter(Boolean);
-  assert.deepEqual(unitOptions, ['mm', 'cm'], 'Rainfall unit dropdown is scoped strictly to mm, cm');
+  const rainfallInputs = [...palette.querySelectorAll('[data-attr-input]')].map((el) =>
+    el.getAttribute('data-attr-input')
+  );
+  assert.deepEqual(rainfallInputs, ['intensity', 'certainty'], 'Rainfall renders only intensity and certainty');
 
-  // Set value = 25, intensity = heavy, and unit = mm, then switch subtype to Temp -> keeps value = 25, prunes intensity & unit = mm!
-  await globalThis.__act(async () => {
-    pickerInputSetter.call(palette.querySelector('[data-attr-input="value"]'), '25');
-    palette.querySelector('[data-attr-input="value"]').dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  });
+  // Set intensity = heavy and certainty = expected, then switch subtype to WindSpeed -> keeps intensity, prunes certainty!
   await globalThis.__act(async () => {
     nativeSelectSetter.call(palette.querySelector('[data-attr-input="intensity"]'), 'heavy');
     palette.querySelector('[data-attr-input="intensity"]').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
   await globalThis.__act(async () => {
-    nativeSelectSetter.call(palette.querySelector('[data-attr-input="unit"]'), 'mm');
-    palette.querySelector('[data-attr-input="unit"]').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    nativeSelectSetter.call(palette.querySelector('[data-attr-input="certainty"]'), 'expected');
+    palette.querySelector('[data-attr-input="certainty"]').dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
 
-  // Switch subtype to Weather > Meteorological parameters > Temp
+  // Switch subtype to Weather > Meteorological parameters > WindSpeed
   await globalThis.__act(async () => {
     palette.querySelector('[data-testid="attributes-change-type-btn"]').click();
   });
   const picker2 = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
   await globalThis.__act(async () => {
-    picker2.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Temp"]').click();
+    picker2.querySelector('[data-picker-subtype="Weather::Meteorological parameters > WindSpeed"]').click();
   });
 
   assert.equal(
-    palette.querySelector('[data-attr-input="value"]').value,
-    '25',
-    'Compatible numeric value preserved across Weather Level-2 subtype switch'
+    palette.querySelector('[data-attr-input="intensity"]').value,
+    'heavy',
+    'Compatible intensity attribute preserved across Weather Level-2 subtype switch'
   );
   assert.equal(
-    palette.querySelector('[data-attr-input="intensity"]'),
+    palette.querySelector('[data-attr-input="certainty"]'),
     null,
-    'Rainfall-only intensity control removed on Temp'
+    'Rainfall-only certainty control removed on WindSpeed'
   );
-  assert.equal(
-    palette.querySelector('[data-attr-input="unit"]').value,
-    '',
-    'Incompatible Rainfall unit "mm" pruned when switching to Temp'
+
+  // Switch subtype to Weather > Meteorological parameters > Temp -> shows empty state naming the subtype
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-testid="attributes-change-type-btn"]').click();
+  });
+  const picker3 = dom.window.document.body.querySelector('[data-testid="span-label-picker"]');
+  await globalThis.__act(async () => {
+    picker3.querySelector('[data-picker-subtype="Weather::Meteorological parameters > Temp"]').click();
+  });
+  assert.equal(palette.querySelectorAll('[data-attr-input]').length, 0, 'Temp has no manual attributes');
+  assert.ok(
+    palette.querySelector('[data-testid="entity-attributes-panel"]').textContent.includes('Meteorological parameters › Temp'),
+    'Empty-state message names the active Weather subtype'
   );
-  const tempUnitOptions = [...palette.querySelector('[data-attr-input="unit"]').querySelectorAll('option')]
-    .map((o) => o.value)
-    .filter(Boolean);
-  assert.deepEqual(tempUnitOptions, ['°C', '°F'], 'Temp unit dropdown is scoped strictly to °C, °F');
 });
 
-test('special attribute inputs (concentration, value, min/max, substitution_rule) validate and persist cleanly in UI', async (t) => {
+test('contextual enum attributes across Management Action, Measurement, Pesticide, and Soil render cleanly in UI', async (t) => {
   const dom = setupDom();
   require(getHarnessBundle());
   const mounted = await globalThis.__mount('tagged');
@@ -784,80 +755,75 @@ test('special attribute inputs (concentration, value, min/max, substitution_rule
     taggedSpan.click();
   });
 
-  const inputSetter = Object.getOwnPropertyDescriptor(
-    dom.window.HTMLInputElement.prototype,
-    'value'
-  ).set;
   const selectSetter = Object.getOwnPropertyDescriptor(
     dom.window.HTMLSelectElement.prototype,
     'value'
   ).set;
 
-  // 1. Pesticide -> concentration (Numeric float / %)
+  // 1. Management Action -> modality, intensity, application_sequence
   await globalThis.__act(async () => {
-    palette.querySelector('[data-entity-card="Pesticide"]').click();
+    palette.querySelector('[data-entity-card="Management Action"]').click();
   });
-  const concInput = palette.querySelector('[data-attr-input="concentration"]');
-  assert.equal(concInput.tagName, 'INPUT');
-  assert.equal(concInput.getAttribute('data-attr-kind'), 'numeric_percent');
+  const mgmtInputs = [...palette.querySelectorAll('[data-attr-input]')].map((el) =>
+    el.getAttribute('data-attr-input')
+  );
+  assert.deepEqual(mgmtInputs, ['modality', 'intensity', 'application_sequence']);
+  const modalitySelect = palette.querySelector('[data-attr-input="modality"]');
+  assert.equal(modalitySelect.tagName, 'SELECT');
+  assert.equal(modalitySelect.getAttribute('data-attr-kind'), 'enum');
   await globalThis.__act(async () => {
-    inputSetter.call(concInput, '18.5');
-    concInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    selectSetter.call(modalitySelect, 'avoid');
+    modalitySelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
-  assert.equal(palette.querySelector('[data-attr-input="concentration"]').value, '18.5');
-  await globalThis.__act(async () => {
-    inputSetter.call(concInput, 'bad');
-    concInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-  });
-  await globalThis.__act(async () => {
-    concInput.dispatchEvent(new dom.window.FocusEvent('focusout', { bubbles: true }));
-  });
-  assert.ok(palette.querySelector('[role="alert"]'), 'Invalid concentration shows accessible validation alert');
+  assert.equal(palette.querySelector('[data-attr-input="modality"]').value, 'avoid');
 
-  // 2. Measurement -> value (numeric_or_ratio) and min/max (number)
+  // 2. Measurement -> measurement_type only (value/min/max/unit/per_unit live in backend schema)
   await globalThis.__act(async () => {
     palette.querySelector('[data-testid="tab-entity-labels"]').click();
   });
   await globalThis.__act(async () => {
     palette.querySelector('[data-entity-card="Measurement"]').click();
   });
-  const valInput = palette.querySelector('[data-attr-input="value"]');
-  const minInput = palette.querySelector('[data-attr-input="min"]');
-  assert.equal(valInput.tagName, 'INPUT');
-  assert.equal(valInput.getAttribute('data-attr-kind'), 'numeric_or_ratio');
-  assert.equal(minInput.tagName, 'INPUT');
-  assert.equal(minInput.getAttribute('data-attr-kind'), 'number');
+  const measInputs = [...palette.querySelectorAll('[data-attr-input]')].map((el) =>
+    el.getAttribute('data-attr-input')
+  );
+  assert.deepEqual(measInputs, ['measurement_type']);
+  const measSelect = palette.querySelector('[data-attr-input="measurement_type"]');
   await globalThis.__act(async () => {
-    inputSetter.call(valInput, '13:0:45');
-    valInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
-    inputSetter.call(minInput, '10');
-    minInput.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    selectSetter.call(measSelect, 'dosage');
+    measSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
-  assert.equal(palette.querySelector('[data-attr-input="value"]').value, '13:0:45');
-  assert.equal(palette.querySelector('[data-attr-input="min"]').value, '10');
+  assert.equal(palette.querySelector('[data-attr-input="measurement_type"]').value, 'dosage');
 
-  // 3. Fertilizer -> substitution_rule (Flag + Free text)
+  // 3. Pesticide -> application_timing, application_sequence
   await globalThis.__act(async () => {
     palette.querySelector('[data-testid="tab-entity-labels"]').click();
   });
   await globalThis.__act(async () => {
-    palette.querySelector('[data-entity-card="Fertilizer"]').click();
+    palette.querySelector('[data-entity-card="Pesticide"]').click();
   });
-  const subSelect = palette.querySelector('[data-attr-input="substitution_rule"]');
-  assert.equal(subSelect.tagName, 'SELECT');
-  assert.equal(subSelect.getAttribute('data-attr-kind'), 'flag_text');
-  assert.equal(palette.querySelector('[data-attr-detail="substitution_rule"]'), null);
+  const pestInputs = [...palette.querySelectorAll('[data-attr-input]')].map((el) =>
+    el.getAttribute('data-attr-input')
+  );
+  assert.deepEqual(pestInputs, ['application_timing', 'application_sequence']);
+  const timingSelect = palette.querySelector('[data-attr-input="application_timing"]');
   await globalThis.__act(async () => {
-    selectSetter.call(subSelect, 'has_substitution_rule');
-    subSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+    selectSetter.call(timingSelect, 'pre_emergence');
+    timingSelect.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
   });
-  const subDetail = palette.querySelector('[data-attr-detail="substitution_rule"]');
-  assert.ok(subDetail, 'Conditional free-text detail input appears when flag is "has_substitution_rule"');
+  assert.equal(palette.querySelector('[data-attr-input="application_timing"]').value, 'pre_emergence');
+
+  // 4. Soil types (SOIL) -> soil_property, moisture_state
   await globalThis.__act(async () => {
-    inputSetter.call(subDetail, 'SSP for DAP + 20 kg urea/acre');
-    subDetail.dispatchEvent(new dom.window.Event('input', { bubbles: true }));
+    palette.querySelector('[data-testid="tab-entity-labels"]').click();
   });
-  assert.equal(palette.querySelector('[data-attr-detail="substitution_rule"]').value, 'SSP for DAP + 20 kg urea/acre');
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-entity-card="Soil types (SOIL)"]').click();
+  });
+  const soilInputs = [...palette.querySelectorAll('[data-attr-input]')].map((el) =>
+    el.getAttribute('data-attr-input')
+  );
+  assert.deepEqual(soilInputs, ['soil_property', 'moisture_state']);
 });
 
 test('backend exports preserve 3-level Weather subtype, optional attributes, and metadata_entities cleanly', () => {

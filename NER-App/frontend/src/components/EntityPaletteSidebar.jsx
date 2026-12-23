@@ -245,7 +245,7 @@ function EntityCard({
  * - flag_text (substitution_rule) renders a full-width flag dropdown plus a
  *   conditional free-text detail input when "has_substitution_rule" is active.
  * Hovering or focusing the attribute name displays its description (Meaning)
- * from Attributes_Table_Merged.docx.
+ * from AgNER_Entity_Attribute_Relation_Separation_Guide.docx.
  */
 function AttributeField({
   attrKey,
@@ -1299,7 +1299,11 @@ export default function EntityPaletteSidebar({
             </div>
           ) : (
             <p className="mt-4 rounded-md border border-rule bg-paper/50 px-3 py-2.5 text-[12.5px] text-ink-soft">
-              No attributes are defined for {formatEntityLabel(targetEntity.label)}. You can continue tagging.
+              No attributes are defined for{' '}
+              {targetEntity.subtype
+                ? `${formatEntityLabel(targetEntity.label)} (${formatSubtypeLabel(targetEntity.subtype)})`
+                : formatEntityLabel(targetEntity.label)}
+              . You can continue tagging.
             </p>
           )}
 
