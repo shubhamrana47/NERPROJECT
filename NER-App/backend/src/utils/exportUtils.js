@@ -133,17 +133,14 @@ function normalizeAndDeduplicateEntities(entities, segmentText = '') {
   });
 
   const unique = [];
-  const seenSpans = new Set();
   const seenEntities = new Set();
 
   for (const e of candidates) {
-    const spanKey = `${e.start}:${e.end}`;
     const entityKey = `${e.label.toLowerCase()}:${e.start}:${e.end}`;
 
-    // Deduplicate: same span or same entity at that position
-    if (seenSpans.has(spanKey) || seenEntities.has(entityKey)) continue;
+    // Deduplicate only exact same (label, start, end); preserve nested/overlapping spans
+    if (seenEntities.has(entityKey)) continue;
 
-    seenSpans.add(spanKey);
     seenEntities.add(entityKey);
 
     const isManual = e.source === 'human' || e.status === 'edited';
@@ -164,9 +161,57 @@ function normalizeAndDeduplicateEntities(entities, segmentText = '') {
     });
   }
 
-  // Sort final entities by ascending start offset
-  unique.sort((a, b) => a.start - b.start || a.end - b.end);
-  return unique;
+  // Sort final entities: start ascending, wider/outer span first, then label
+  unique.sort((a, b) => a.start - b.start || b.end - a.end || a.label.localeCompare(b.label));
+
+  // Export Option 2: attach `id` + `nested_in` / `overlaps_with` ONLY on overlapping spans
+  const overlapMap = new Map();
+  for (let i = 0; i < unique.length; i += 1) {
+    for (let j = i + 1; j < unique.length; j += 1) {
+      if (unique[i].start < unique[j].end && unique[j].start < unique[i].end) {
+        if (!overlapMap.has(i)) overlapMap.set(i, []);
+        if (!overlapMap.has(j)) overlapMap.set(j, []);
+        overlapMap.get(i).push(j);
+        overlapMap.get(j).push(i);
+      }
+    }
+  }
+  if (overlapMap.size === 0) return unique;
+
+  const participantIndices = [...overlapMap.keys()].sort((a, b) => a - b);
+  const idByIdx = new Map();
+  participantIndices.forEach((idx, n) => idByIdx.set(idx, `e${n + 1}`));
+
+  return unique.map((span, idx) => {
+    if (!idByIdx.has(idx)) return span;
+    const peers = overlapMap.get(idx) || [];
+    let parentIdx = null;
+    let parentLen = Infinity;
+    for (const pIdx of peers) {
+      const p = unique[pIdx];
+      if (p.start <= span.start && span.end <= p.end && (p.start < span.start || span.end < p.end)) {
+        const len = p.end - p.start;
+        if (len < parentLen) {
+          parentLen = len;
+          parentIdx = pIdx;
+        }
+      }
+    }
+    const crossIds = [];
+    for (const pIdx of peers) {
+      if (pIdx === parentIdx) continue;
+      const p = unique[pIdx];
+      const pEncloses = p.start <= span.start && span.end <= p.end && (p.start < span.start || span.end < p.end);
+      const iEnclose = span.start <= p.start && p.end <= span.end && (span.start < p.start || p.end < span.end);
+      if (!pEncloses && !iEnclose) crossIds.push(idByIdx.get(pIdx));
+    }
+    return {
+      id: idByIdx.get(idx),
+      ...span,
+      ...(parentIdx !== null ? { nested_in: idByIdx.get(parentIdx) } : {}),
+      ...(crossIds.length > 0 ? { overlaps_with: crossIds } : {}),
+    };
+  });
 }
 
 // Splits section text into sentences with exact character offsets

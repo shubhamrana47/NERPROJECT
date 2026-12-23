@@ -25,10 +25,12 @@ const isMetaField = (e) => e?.field === 'metadata';
 const matchesEntity = (a, b) => {
   if (!a || !b) return false;
   if (a._id && b._id && String(a._id) === String(b._id)) return true;
+  if (a._id && b._id && String(a._id) !== String(b._id)) return false;
   return (
     isMetaField(a) === isMetaField(b) &&
     Number(a.start) === Number(b.start) &&
-    Number(a.end) === Number(b.end)
+    Number(a.end) === Number(b.end) &&
+    String(a.label || '') === String(b.label || '')
   );
 };
 const getMetadataTextForPassage = (p) => {
@@ -267,16 +269,24 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       const addingMeta = newEnt.field === 'metadata';
 
       if (addingMeta) {
+        const metaTempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+        let focusId = metaTempId;
         setWorking((prev) => {
           const existingIdx = prev.findIndex(
-            (e) => e.field === 'metadata' && Number(e.start) === start && Number(e.end) === end
+            (e) =>
+              e.field === 'metadata' &&
+              Number(e.start) === start &&
+              Number(e.end) === end &&
+              String(e.label || '') === String(newEnt.label || '')
           );
           if (existingIdx >= 0) {
             const old = prev[existingIdx];
+            focusId = old._id || metaTempId;
             const next = [...prev];
             next[existingIdx] = {
               ...old,
               ...newEnt,
+              _id: focusId,
               field: 'metadata',
               status: 'edited',
               source: 'human',
@@ -290,7 +300,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
             ...prev,
             {
               ...newEnt,
-              _id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              _id: metaTempId,
               field: 'metadata',
               confidence: 1.0,
               source: 'human',
@@ -304,6 +314,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
         const focusedNext = {
           ...newEnt,
+          _id: focusId,
           field: 'metadata',
           start,
           end,
@@ -368,13 +379,33 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         };
       };
 
+      const newTempId = `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      let resolvedFocused = null;
+
       setWorking((prev) => {
-        const existingIdx = prev.findIndex(
-          (e) => e.field !== 'metadata' && Number(e.start) === start && Number(e.end) === end
+        // 1. Exact same (start, end, label) already present -> update in place
+        const exactSameLabelIdx = prev.findIndex(
+          (e) =>
+            e.field !== 'metadata' &&
+            Number(e.start) === start &&
+            Number(e.end) === end &&
+            String(e.label || '') === String(newEnt.label || '')
         );
 
-        if (existingIdx >= 0) {
-          const old = prev[existingIdx];
+        // 2. Exact same (start, end) that was previously deleted/rejected -> re-tag in place
+        const exactRejectedIdx =
+          exactSameLabelIdx >= 0
+            ? exactSameLabelIdx
+            : prev.findIndex(
+                (e) =>
+                  e.field !== 'metadata' &&
+                  Number(e.start) === start &&
+                  Number(e.end) === end &&
+                  (e.status === 'deleted' || e.validationStatus === 'rejected')
+              );
+
+        if (exactRejectedIdx >= 0) {
+          const old = prev[exactRejectedIdx];
           const origLabel = old.originalLabel || baseline?.label || baseline?.type || old.label;
           const origRunnerUp = old.originalRunnerUp || baseline?.runnerUp || old.runnerUp;
           const isRelabel = isValidation && origLabel && origLabel !== newEnt.label;
@@ -388,6 +419,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           const updated = {
             ...old,
             ...newEnt,
+            _id: old._id || newTempId,
             status: 'edited',
             source: 'human',
             sources: ['manual'],
@@ -407,44 +439,58 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
               : undefined,
           };
 
+          resolvedFocused = updated;
           const next = [...prev];
-          next[existingIdx] = updated;
+          next[exactRejectedIdx] = updated;
           return next;
         }
 
-        if (baseline) {
+        // Exact offset match against baseline ONLY when baseline is not already active in prev
+        const baselineAlreadyActive =
+          baseline &&
+          prev.some(
+            (e) =>
+              e.field !== 'metadata' &&
+              e.status !== 'deleted' &&
+              e.validationStatus !== 'rejected' &&
+              Number(e.start) === start &&
+              Number(e.end) === end
+          );
+
+        if (baseline && !baselineAlreadyActive) {
           const bLabel = baseline.label || baseline.type;
           const isRelabel = bLabel !== newEnt.label;
           const rawEnt = (passage?.sourceRecord?.entities || []).find(
             (o) => Number(o.start) === start && Number(o.end) === end
           );
           const rejRec = buildRejectedFrom(baseline, rawEnt);
-          return [
-            ...prev,
-            {
-              ...newEnt,
-              _id: baseline._id || `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-              confidence: 1.0,
-              source: 'human',
-              sources: ['manual'],
-              status: isRelabel ? 'edited' : 'approved',
-              isManual: true,
-              originalLabel: bLabel,
-              originalText: baseline.text,
-              originalStart: start,
-              originalEnd: end,
-              originalSources: rejRec.sources,
-              rejectedAnnotation: isRelabel ? rejRec : undefined,
-              originalRunnerUp: baseline.runnerUp,
-              runnerUp: bLabel,
-              validationStatus: isValidation ? (isRelabel ? 'relabelled' : 'confirmed') : undefined,
-            },
-          ];
+          const createdFromBase = {
+            ...newEnt,
+            _id: baseline._id || newTempId,
+            confidence: 1.0,
+            source: 'human',
+            sources: ['manual'],
+            status: isRelabel ? 'edited' : 'approved',
+            isManual: true,
+            originalLabel: bLabel,
+            originalText: baseline.text,
+            originalStart: start,
+            originalEnd: end,
+            originalSources: rejRec.sources,
+            rejectedAnnotation: isRelabel ? rejRec : undefined,
+            originalRunnerUp: baseline.runnerUp,
+            runnerUp: bLabel,
+            validationStatus: isValidation ? (isRelabel ? 'relabelled' : 'confirmed') : undefined,
+          };
+          resolvedFocused = createdFromBase;
+          return [...prev, createdFromBase];
         }
 
-        // Check if there is an overlapping pipeline/model span that was removed/rejected,
-        // or an overlapping pipeline/model span that is being modified directly
-        let overlappingIdx = prev.findIndex((e) => {
+        // Interaction A: Boundary correction ONLY when an overlapping span was already
+        // deleted/rejected first (e.g., remove "per acre", then select "acre").
+        // If overlapping spans are still ACTIVE (e.g., "potassium deficient soil" is active
+        // and the user drags "potassium"), BOTH spans are kept as nested/overlapping entities.
+        const overlappingRejectedIdx = prev.findIndex((e) => {
           if (e.field === 'metadata') return false;
           const isRej = e.status === 'deleted' || e.validationStatus === 'rejected';
           if (!isRej) return false;
@@ -453,17 +499,8 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           return start < eEnd && end > eStart;
         });
 
-        if (overlappingIdx < 0) {
-          overlappingIdx = prev.findIndex((e) => {
-            if (e.field === 'metadata') return false;
-            if (e.status === 'deleted' || e.validationStatus === 'rejected') return false;
-            if (e.validationStatus === 'added' || e.rejectedAnnotation) return false;
-            return start < Number(e.end) && end > Number(e.start);
-          });
-        }
-
-        if (overlappingIdx >= 0) {
-          const removedEnt = prev[overlappingIdx];
+        if (overlappingRejectedIdx >= 0) {
+          const removedEnt = prev[overlappingRejectedIdx];
           const bStart = Number(removedEnt.originalStart !== undefined ? removedEnt.originalStart : removedEnt.start);
           const bEnd = Number(removedEnt.originalEnd !== undefined ? removedEnt.originalEnd : removedEnt.end);
           const rawEnt = (passage?.sourceRecord?.entities || []).find(
@@ -475,6 +512,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           const overwritten = {
             ...removedEnt,
             ...newEnt,
+            _id: removedEnt._id || newTempId,
             start,
             end,
             confidence: 1.0,
@@ -492,12 +530,13 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
             validationStatus: isValidation ? 'relabelled' : undefined,
           };
 
+          resolvedFocused = overwritten;
           const next = [...prev];
-          next[overlappingIdx] = overwritten;
+          next[overlappingRejectedIdx] = overwritten;
           return next;
         }
 
-        // Also check passage.originalEntities in case the removed entity was filtered out of prev
+        // Also check passage.originalEntities in case a removed/deleted baseline was filtered out of prev
         const overlappingOrig = (passage?.originalEntities || []).find((o) => {
           const oStart = Number(o.originalStart !== undefined ? o.originalStart : o.start);
           const oEnd = Number(o.originalEnd !== undefined ? o.originalEnd : o.end);
@@ -520,34 +559,33 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           const rejRec = buildRejectedFrom(overlappingOrig, rawEnt);
           const origLabel = overlappingOrig.originalLabel || overlappingOrig.label || rejRec.label;
 
-          return [
-            ...prev,
-            {
-              ...overlappingOrig,
-              ...newEnt,
-              _id: overlappingOrig._id || `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-              start,
-              end,
-              confidence: 1.0,
-              source: 'human',
-              sources: ['manual'],
-              status: 'edited',
-              isManual: true,
-              originalText: rejRec.text,
-              originalLabel: origLabel,
-              originalStart: bStart,
-              originalEnd: bEnd,
-              originalSources: rejRec.sources,
-              rejectedAnnotation: rejRec,
-              runnerUp: newEnt.label !== origLabel ? origLabel : (overlappingOrig.originalRunnerUp || overlappingOrig.runnerUp),
-              validationStatus: isValidation ? 'relabelled' : undefined,
-            },
-          ];
+          const createdOrigReplacement = {
+            ...overlappingOrig,
+            ...newEnt,
+            _id: overlappingOrig._id || newTempId,
+            start,
+            end,
+            confidence: 1.0,
+            source: 'human',
+            sources: ['manual'],
+            status: 'edited',
+            isManual: true,
+            originalText: rejRec.text,
+            originalLabel: origLabel,
+            originalStart: bStart,
+            originalEnd: bEnd,
+            originalSources: rejRec.sources,
+            rejectedAnnotation: rejRec,
+            runnerUp: newEnt.label !== origLabel ? origLabel : (overlappingOrig.originalRunnerUp || overlappingOrig.runnerUp),
+            validationStatus: isValidation ? 'relabelled' : undefined,
+          };
+          resolvedFocused = createdOrigReplacement;
+          return [...prev, createdOrigReplacement];
         }
 
         const created = {
           ...newEnt,
-          _id: `temp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          _id: newTempId,
           confidence: 1.0,
           source: 'human',
           sources: ['manual'],
@@ -555,11 +593,13 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           isManual: true,
           ...(isValidation ? { validationStatus: 'added' } : {}),
         };
+        resolvedFocused = created;
         return [...prev, created];
       });
 
-      const focusedNext = {
+      const focusedNext = resolvedFocused || {
         ...newEnt,
+        _id: newTempId,
         start,
         end,
         confidence: 1.0,
@@ -914,7 +954,9 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       isDirtyRef.current = false;
       if (note) flash(note);
 
-      const sorted = [...entities].sort((a, b) => a.start - b.start || a.end - b.end);
+      const sorted = [...entities].sort(
+        (a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || ''))
+      );
       const base = docRef.current;
       const segments = (base.segments || []).map((seg) =>
         Number(seg.index) === Number(segIndex) ? { ...seg, entities: sorted, nerStatus: 'done' } : seg
@@ -935,7 +977,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         if (Array.isArray(res?.savedEntities)) {
           const now = docRef.current;
           const stored = [...res.savedEntities].sort(
-            (a, b) => a.start - b.start || a.end - b.end
+            (a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || ''))
           );
           const segments2 = (now.segments || []).map((s) =>
             Number(s.index) === Number(segIndex) ? { ...s, entities: stored, nerStatus: 'done' } : s

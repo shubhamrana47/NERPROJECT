@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useRef } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { getEntityColorStyle, formatEntityLabel, formatSubtypeLabel, ENTITY_TYPES } from '../utils/textUtils.jsx';
+import { buildOverlapClusters, spanIdentityKey } from '../utils/overlapLayout.js';
 import { LabelPicker } from './SpanListPanel.jsx';
 
 export { ENTITY_TYPES };
@@ -59,42 +60,97 @@ export function splitSentencesWithOffsets(txt) {
   return sentences;
 }
 
-/** Same marks as the focus view, set smaller for scanning a whole section. */
+/** Same marks as the focus view (including tiered nested overlaps), set smaller for scanning a whole section. */
 function renderMarkedText(rawText, startOffset, endOffset, entities) {
   const relevant = entities
     .filter((e) => e.start >= startOffset && e.start < endOffset)
-    .sort((a, b) => a.start - b.start);
+    .sort((a, b) => a.start - b.start || b.end - a.end);
+
+  const sliceText = rawText.slice(startOffset, endOffset);
+  const clusters = buildOverlapClusters(relevant, sliceText, startOffset, endOffset);
 
   const parts = [];
   let pos = startOffset;
 
-  relevant.forEach((e) => {
-    if (e.start < pos) return;
-    if (e.start > pos) {
-      parts.push(rawText.slice(pos, e.start));
+  clusters.forEach((cluster, cIdx) => {
+    if (cluster.start > pos) {
+      parts.push(rawText.slice(pos, cluster.start));
     }
-    const chunkEnd = Math.min(e.end, endOffset);
-    const colorStyle = getEntityColorStyle(e.label);
-    const isManual = e.source === 'human' || e.status === 'edited';
 
-    parts.push(
-      <span
-        key={e._id || `${e.start}-${e.end}`}
-        className="mr-0.5 inline-flex flex-col items-start align-baseline"
-        title={`${formatEntityLabel(e.label)} · ${(Number(e.confidence ?? 1) * 100).toFixed(0)}%`}
-      >
+    if (!cluster.isOverlap) {
+      const e = cluster.entities[0];
+      const chunkEnd = Math.min(e.end, endOffset);
+      const colorStyle = getEntityColorStyle(e.label);
+      const isManual = e.source === 'human' || e.status === 'edited';
+
+      parts.push(
         <span
-          className="inline px-[1px] pb-[1px]"
-          style={{ borderBottom: `2px ${isManual ? 'dashed' : 'solid'} ${colorStyle.border}` }}
+          key={e._id || `${e.start}-${e.end}-${e.label}-${cIdx}`}
+          className="mr-0.5 inline-flex flex-col items-start align-baseline"
+          title={`${formatEntityLabel(e.label)} · ${(Number(e.confidence ?? 1) * 100).toFixed(0)}%`}
         >
-          {rawText.slice(e.start, chunkEnd)}
+          <span
+            className="inline px-[1px] pb-[1px]"
+            style={{ borderBottom: `2px ${isManual ? 'dashed' : 'solid'} ${colorStyle.border}` }}
+          >
+            {rawText.slice(e.start, chunkEnd)}
+          </span>
+          <span className="pt-[2px] text-[9px] leading-none" style={{ color: colorStyle.border }}>
+            {formatEntityLabel(e.label)}
+          </span>
         </span>
-        <span className="pt-[2px] text-[9px] leading-none" style={{ color: colorStyle.border }}>
-          {formatEntityLabel(e.label)}
+      );
+    } else {
+      parts.push(
+        <span
+          key={`ov-${cluster.start}-${cluster.end}-${cIdx}`}
+          className="mr-0.5 inline-grid align-baseline"
+          style={{ gridTemplateColumns: cluster.slices.map(() => 'auto').join(' ') }}
+        >
+          {cluster.slices.map((s, sIdx) => (
+            <span
+              key={`s-${s.localStart}-${s.localEnd}`}
+              style={{ gridRow: 1, gridColumn: `${sIdx + 1} / ${sIdx + 2}` }}
+              className="leading-[1.3]"
+            >
+              {s.text}
+            </span>
+          ))}
+          {cluster.tracks.map((track, tIdx) =>
+            track.map((item, iIdx) => {
+              const e = item.entity;
+              const colorStyle = getEntityColorStyle(e.label);
+              const isManual = e.source === 'human' || e.status === 'edited';
+              return (
+                <React.Fragment key={`${spanIdentityKey(e)}-${tIdx}-${iIdx}`}>
+                  <span
+                    style={{
+                      gridRow: 2 + tIdx * 2,
+                      gridColumn: `${item.colStart} / ${item.colEnd}`,
+                      borderBottom: `2px ${isManual ? 'dashed' : 'solid'} ${colorStyle.border}`,
+                    }}
+                    className={tIdx === 0 ? 'block h-[2px]' : 'mt-[3px] block h-[2px]'}
+                  />
+                  <span
+                    style={{
+                      gridRow: 3 + tIdx * 2,
+                      gridColumn: `${item.captionColStart} / ${item.captionColEnd}`,
+                      color: colorStyle.border,
+                    }}
+                    className={`flex whitespace-nowrap pt-[1px] text-[9px] leading-none ${
+                      item.captionAlign === 'end' ? 'justify-end' : 'justify-start'
+                    }`}
+                  >
+                    {formatEntityLabel(e.label)}
+                  </span>
+                </React.Fragment>
+              );
+            })
+          )}
         </span>
-      </span>
-    );
-    pos = chunkEnd;
+      );
+    }
+    pos = Math.max(pos, cluster.end);
   });
 
   if (pos < endOffset) {
@@ -184,9 +240,9 @@ export default function SegmentCard({ seg, filter, onAction }) {
                   {shownEnts.length > 0 && (
                     <table className="mt-2 w-full text-left text-[12.5px]">
                       <tbody>
-                        {shownEnts.map((e) => (
+                        {shownEnts.map((e, eIdx) => (
                           <EntityRow
-                            key={e._id || `${e.start}-${e.end}`}
+                            key={e._id || `${e.start}-${e.end}-${e.label}-${eIdx}`}
                             e={e}
                             onAction={(b) => onAction(seg, e, b)}
                           />
@@ -208,9 +264,9 @@ export default function SegmentCard({ seg, filter, onAction }) {
           {shownForBlock.length > 0 && (
             <table className="mt-3 w-full text-left text-[12.5px]">
               <tbody>
-                {shownForBlock.map((e) => (
+                {shownForBlock.map((e, eIdx) => (
                   <EntityRow
-                    key={e._id || `${e.start}-${e.end}`}
+                    key={e._id || `${e.start}-${e.end}-${e.label}-${eIdx}`}
                     e={e}
                     onAction={(b) => onAction(seg, e, b)}
                   />

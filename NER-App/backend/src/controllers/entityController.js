@@ -267,6 +267,7 @@ exports.saveSegmentEntities = async (req, res, next) => {
     const activeIncomingExactKeys = new Set();
     const rejectedIncomingByKey = new Map();
     for (const e of entities) {
+      if (e.field === 'metadata') continue;
       const k = `${Number(e.start)}:${Number(e.end)}`;
       const isRej = e.status === 'deleted' || e.validationStatus === 'rejected';
       if (isRej) {
@@ -276,8 +277,9 @@ exports.saveSegmentEntities = async (req, res, next) => {
       }
     }
 
-    // Track which baseline keys have been claimed by an overwriting span
+    // Track which baseline keys have been claimed by an exact match or an overwriting replacement
     const claimedBaselineKeys = new Set();
+    const claimedExactBaselineKeys = new Set();
     let refused = 0;
     const rawKept = [];
 
@@ -381,7 +383,13 @@ exports.saveSegmentEntities = async (req, res, next) => {
           ? `${Number(incomingRej.start)}:${Number(incomingRej.end)}`
           : null;
 
-      let baseline = baselineOf.get(exactKey) || (origKey ? baselineOf.get(origKey) : null);
+      let baseline = null;
+      if (baselineOf.has(exactKey) && !claimedExactBaselineKeys.has(exactKey) && e.validationStatus !== 'added') {
+        baseline = baselineOf.get(exactKey);
+        claimedExactBaselineKeys.add(exactKey);
+      } else if (origKey && origKey !== exactKey && baselineOf.has(origKey) && !claimedBaselineKeys.has(origKey)) {
+        baseline = baselineOf.get(origKey);
+      }
 
       // Check if this span is a manual replacement for an overlapping baseline span that was removed/rejected
       let isSpanModifiedReplacement = Boolean(
@@ -391,7 +399,9 @@ exports.saveSegmentEntities = async (req, res, next) => {
       );
 
       if (!baseline && ent.status !== 'deleted' && ent.validationStatus !== 'rejected') {
-        // First priority: overlapping baseline entities that were removed/rejected
+        // Interaction A: only treat an overlapping span as a boundary replacement when the
+        // overlapped baseline span was explicitly removed/rejected first. Overlapping an
+        // active span preserves both as clean nested/overlapping entities.
         const overlappingRemovedBaselines = baselineList.filter((b) => {
           const bStart = Number(b.originalStart !== undefined ? b.originalStart : b.start);
           const bEnd = Number(b.originalEnd !== undefined ? b.originalEnd : b.end);
@@ -404,19 +414,6 @@ exports.saveSegmentEntities = async (req, res, next) => {
         if (overlappingRemovedBaselines.length >= 1) {
           baseline = overlappingRemovedBaselines[0];
           isSpanModifiedReplacement = true;
-        } else {
-          // Second priority: overlapping baseline entities where the user added a modified span overlapping the pipeline span
-          const overlappingActiveBaselines = baselineList.filter((b) => {
-            const bStart = Number(b.originalStart !== undefined ? b.originalStart : b.start);
-            const bEnd = Number(b.originalEnd !== undefined ? b.originalEnd : b.end);
-            const bKey = `${bStart}:${bEnd}`;
-            if (claimedBaselineKeys.has(bKey)) return false;
-            return ent.start < bEnd && ent.end > bStart && bKey !== exactKey;
-          });
-          if (overlappingActiveBaselines.length >= 1) {
-            baseline = overlappingActiveBaselines[0];
-            isSpanModifiedReplacement = true;
-          }
         }
       }
 
@@ -619,7 +616,11 @@ exports.saveSegmentEntities = async (req, res, next) => {
 
     const dedupMap = new Map();
     for (const ent of filteredKept) {
-      const k = ent.field === 'metadata' ? `metadata:${ent.start}:${ent.end}` : `${ent.start}:${ent.end}`;
+      const labelKey = String(ent.label || '').trim().toLowerCase();
+      const k =
+        ent.field === 'metadata'
+          ? `metadata:${ent.start}:${ent.end}:${labelKey}`
+          : `${ent.start}:${ent.end}:${labelKey}`;
       const existing = dedupMap.get(k);
       if (!existing) {
         dedupMap.set(k, ent);
@@ -647,7 +648,9 @@ exports.saveSegmentEntities = async (req, res, next) => {
     }
     seg.rejectedAnnotations = rejectedList;
 
-    seg.entities = kept.sort((a, b) => a.start - b.start || a.end - b.end);
+    seg.entities = kept.sort(
+      (a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || ''))
+    );
     seg.nerStatus = 'done';
 
     // "Nothing to validate" was true of an empty passage; adding a span to it

@@ -172,6 +172,7 @@ export default function PassageAnnotationCard({
               onUpdateEntity={() => {}}
               onDeleteEntity={readOnly ? () => {} : onDeleteEntity}
               onFocusEntity={readOnly ? undefined : onFocusEntity}
+              focusedSpan={readOnly ? null : focusedSpan}
               readOnly={readOnly}
             />
           )}
@@ -190,6 +191,7 @@ export default function PassageAnnotationCard({
       onUpdateEntity={() => {}}
       onDeleteEntity={onDeleteEntity}
       onFocusEntity={onFocusEntity}
+      focusedSpan={focusedSpan}
     />
   );
 

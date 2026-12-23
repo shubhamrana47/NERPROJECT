@@ -274,8 +274,126 @@ function prepareSpans(text, textStart, entities, options, issues) {
     spans.push(span);
   }
 
-  spans.sort((a, b) => a.start - b.start || a.end - b.end);
+  spans.sort((a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || '')));
   return { text, spans };
+}
+
+/**
+ * Export Option 2: annotates overlapping/nested spans with clean explicit link
+ * metadata (`id`, `nested_in`, `overlaps_with`) ONLY when spans overlap, leaving
+ * non-overlapping passages and non-overlapping spans completely untouched.
+ *
+ * Rejected spans (validation.status === 'rejected') are excluded from overlap
+ * grouping so discarded pipeline spans never pollute active nesting links.
+ */
+function annotateOverlapMetadata(spans = []) {
+  if (!Array.isArray(spans) || spans.length < 2) {
+    return { entities: spans, nestedCount: 0, overlappingCount: 0 };
+  }
+
+  const activeIndices = [];
+  for (let i = 0; i < spans.length; i += 1) {
+    const s = spans[i];
+    if (!s || s.validation?.status === 'rejected') continue;
+    activeIndices.push(i);
+  }
+  if (activeIndices.length < 2) {
+    return { entities: spans, nestedCount: 0, overlappingCount: 0 };
+  }
+
+  const overlapsWithIdx = new Map();
+  for (let a = 0; a < activeIndices.length; a += 1) {
+    const idxA = activeIndices[a];
+    const sa = spans[idxA];
+    for (let b = a + 1; b < activeIndices.length; b += 1) {
+      const idxB = activeIndices[b];
+      const sb = spans[idxB];
+      if (Number(sa.start) < Number(sb.end) && Number(sb.start) < Number(sa.end)) {
+        if (!overlapsWithIdx.has(idxA)) overlapsWithIdx.set(idxA, []);
+        if (!overlapsWithIdx.has(idxB)) overlapsWithIdx.set(idxB, []);
+        overlapsWithIdx.get(idxA).push(idxB);
+        overlapsWithIdx.get(idxB).push(idxA);
+      }
+    }
+  }
+
+  if (overlapsWithIdx.size === 0) {
+    return { entities: spans, nestedCount: 0, overlappingCount: 0 };
+  }
+
+  // Assign deterministic short IDs (e1, e2, ...) in outer-first reading order
+  const participantIndices = [...overlapsWithIdx.keys()].sort((ia, ib) => {
+    const a = spans[ia];
+    const b = spans[ib];
+    return (
+      Number(a.start) - Number(b.start) ||
+      Number(b.end) - Number(a.end) ||
+      String(a.label || a.type || '').localeCompare(String(b.label || b.type || ''))
+    );
+  });
+  const idByIndex = new Map();
+  participantIndices.forEach((idx, n) => {
+    idByIndex.set(idx, `e${n + 1}`);
+  });
+
+  let nestedCount = 0;
+  const annotated = spans.map((span, idx) => {
+    if (!idByIndex.has(idx)) return span;
+
+    const myId = idByIndex.get(idx);
+    const peers = overlapsWithIdx.get(idx) || [];
+    const sStart = Number(span.start);
+    const sEnd = Number(span.end);
+
+    // Tightest strictly enclosing outer span becomes `nested_in`
+    let parentIdx = null;
+    let parentLen = Infinity;
+    for (const pIdx of peers) {
+      const p = spans[pIdx];
+      const pStart = Number(p.start);
+      const pEnd = Number(p.end);
+      const strictlyContains =
+        pStart <= sStart && sEnd <= pEnd && (pStart < sStart || sEnd < pEnd);
+      if (strictlyContains) {
+        const len = pEnd - pStart;
+        if (len < parentLen) {
+          parentLen = len;
+          parentIdx = pIdx;
+        }
+      }
+    }
+
+    // Any remaining overlapping peer that neither encloses nor is enclosed by this span
+    // (partial cross-overlaps or exact same-offset multi-labels) goes in `overlaps_with`.
+    const crossPeerIds = [];
+    for (const pIdx of peers) {
+      if (pIdx === parentIdx) continue;
+      const p = spans[pIdx];
+      const pStart = Number(p.start);
+      const pEnd = Number(p.end);
+      const pEnclosesMe = pStart <= sStart && sEnd <= pEnd && (pStart < sStart || sEnd < pEnd);
+      const iEncloseP = sStart <= pStart && pEnd <= sEnd && (sStart < pStart || pEnd < sEnd);
+      if (!pEnclosesMe && !iEncloseP) {
+        crossPeerIds.push(idByIndex.get(pIdx));
+      }
+    }
+    crossPeerIds.sort((x, y) => Number(x.slice(1)) - Number(y.slice(1)));
+
+    if (parentIdx !== null) nestedCount += 1;
+
+    return {
+      id: myId,
+      ...span,
+      ...(parentIdx !== null ? { nested_in: idByIndex.get(parentIdx) } : {}),
+      ...(crossPeerIds.length > 0 ? { overlaps_with: crossPeerIds } : {}),
+    };
+  });
+
+  return {
+    entities: annotated,
+    nestedCount,
+    overlappingCount: participantIndices.length,
+  };
 }
 
 /** Every validated span of a whole passage, in passage coordinates. */
@@ -303,7 +421,8 @@ function spansForMetadata(seg, options, issues) {
  * one file serves both training and benchmarking without a second export.
  */
 function buildAnnotatedRecords(documents, options = {}) {
-  const opts = normalizeOptions(options);
+  // Annotated export preserves nested/overlapping spans by default unless explicitly resolved.
+  const opts = normalizeOptions({ resolveOverlaps: false, ...options });
   const issues = emptyIssues();
   const records = [];
 
@@ -345,15 +464,27 @@ function buildAnnotatedRecords(documents, options = {}) {
         confidence: e.confidence,
       });
 
+      const bodyOverlap = annotateOverlapMetadata(spans.map(formatExportSpan));
+      const metaOverlap =
+        metaSpans.length > 0
+          ? annotateOverlapMetadata(metaSpans.map(formatExportSpan))
+          : { entities: [], nestedCount: 0, overlappingCount: 0 };
+
       records.push({
         ...base,
-        entities: spans.map(formatExportSpan),
-        ...(metaSpans.length > 0 ? { metadata_entities: metaSpans.map(formatExportSpan) } : {}),
+        entities: bodyOverlap.entities,
+        ...(metaOverlap.entities.length > 0 ? { metadata_entities: metaOverlap.entities } : {}),
         annotation: {
           spans: spans.length,
           model_spans: spans.length - human,
           human_spans: human,
           verified_spans: verified,
+          ...(bodyOverlap.overlappingCount > 0
+            ? {
+                nested_spans: bodyOverlap.nestedCount,
+                overlapping_spans: bodyOverlap.overlappingCount,
+              }
+            : {}),
           reviewed: verified > 0,
           // whether the model ever read this passage at all
           ner_status: seg.nerStatus || 'done',
@@ -447,14 +578,15 @@ function buildValidatedRecords(documents) {
       const original = rawOriginal.filter((orig) => !isHumanAddedBaseline(orig));
       const originalKeySet = new Set(original.map((o) => `${Number(o.start)}:${Number(o.end)}`));
 
-      // Deduplicate body seg.entities by start:end, preferring active spans and spans with rejectedAnnotation
+      // Deduplicate body seg.entities by start:end:label, preserving nested/overlapping and multi-label spans
       const metadataSegEntities = (seg.entities || []).filter(
         (e) => e && e.field === 'metadata' && e.status !== 'deleted' && e.validationStatus !== 'rejected'
       );
       const dedupSegMap = new Map();
       for (const e of seg.entities || []) {
         if (!e || e.field === 'metadata') continue;
-        const k = `${Number(e.start)}:${Number(e.end)}`;
+        const labelKey = String(e.label || '').trim().toLowerCase();
+        const k = `${Number(e.start)}:${Number(e.end)}:${labelKey}`;
         const existing = dedupSegMap.get(k);
         if (!existing) {
           dedupSegMap.set(k, e);
@@ -472,8 +604,17 @@ function buildValidatedRecords(documents) {
 
       const decisions = new Map();
       const replacedDecisions = new Map();
+      const matchedDecisionEntries = new Set();
       segEntities.forEach((e) => {
-        decisions.set(`${Number(e.start)}:${Number(e.end)}`, e);
+        const offsetKey = `${Number(e.start)}:${Number(e.end)}`;
+        if (e.validationStatus !== 'added') {
+          if (!decisions.has(offsetKey)) {
+            decisions.set(offsetKey, e);
+          }
+        } else if (!decisions.has(offsetKey)) {
+          // Only fall back to an 'added' entry if no baseline decision exists at those exact offsets
+          decisions.set(offsetKey, e);
+        }
         const origStart = e.originalStart !== undefined ? Number(e.originalStart) : e.rejectedAnnotation?.start;
         const origEnd = e.originalEnd !== undefined ? Number(e.originalEnd) : e.rejectedAnnotation?.end;
         if (
@@ -500,7 +641,7 @@ function buildValidatedRecords(documents) {
 
         if (replacedDecisions.has(origKey)) {
           const rep = replacedDecisions.get(origKey);
-          const repKey = `${Number(rep.start)}:${Number(rep.end)}`;
+          const repKey = `${Number(rep.start)}:${Number(rep.end)}:${String(rep.label || '').trim().toLowerCase()}`;
           if (!consumedReplacementSpans.has(repKey)) {
             decided = rep;
             isSpanReplaced = true;
@@ -508,48 +649,38 @@ function buildValidatedRecords(documents) {
           }
         }
 
-        // Check if an unconsumed active manual/human entity with different offsets overlaps this pipeline entity
+        // Interaction A: only treat an overlapping manual span as replacing a pipeline entity
+        // when that pipeline entity was actually removed/rejected (`isDecidedInactive`).
+        // If the pipeline entity is still active, keep BOTH as clean nested/overlapping spans.
         if (!isSpanReplaced) {
           const isDecidedInactive =
             !decided || decided.status === 'deleted' || decided.validationStatus === 'rejected';
-          const overlapping = segEntities.filter((e) => {
-            const eKey = `${Number(e.start)}:${Number(e.end)}`;
-            if (eKey === origKey) return false;
-            if (originalKeySet.has(eKey)) return false;
-            if (consumedReplacementSpans.has(eKey)) return false;
-            if (e.status === 'deleted' || e.validationStatus === 'rejected') return false;
-            return Number(e.start) < Number(orig.end) && Number(e.end) > Number(orig.start);
-          });
+          if (isDecidedInactive) {
+            const overlapping = segEntities.filter((e) => {
+              const eOffsetKey = `${Number(e.start)}:${Number(e.end)}`;
+              const eFullKey = `${eOffsetKey}:${String(e.label || '').trim().toLowerCase()}`;
+              if (eOffsetKey === origKey) return false;
+              if (originalKeySet.has(eOffsetKey)) return false;
+              if (consumedReplacementSpans.has(eFullKey)) return false;
+              if (e.status === 'deleted' || e.validationStatus === 'rejected') return false;
+              return Number(e.start) < Number(orig.end) && Number(e.end) > Number(orig.start);
+            });
 
-          if (overlapping.length >= 1) {
-            const candidate = overlapping[0];
-            const overlappedOriginals = original.filter(
-              (o) => Number(candidate.start) < Number(o.end) && Number(candidate.end) > Number(o.start)
-            );
-            const candidateIsManual = Boolean(
-              candidate.isManual ||
-                candidate.source === 'human' ||
-                candidate.source === 'manual' ||
-                candidate.validationStatus === 'added' ||
-                candidate.validationStatus === 'relabelled'
-            );
-            if (overlappedOriginals.length >= 1 && (isDecidedInactive || candidateIsManual)) {
+            if (overlapping.length >= 1) {
+              const candidate = overlapping[0];
               decided = candidate;
               isSpanReplaced = true;
-              consumedReplacementSpans.add(`${Number(candidate.start)}:${Number(candidate.end)}`);
-            } else if (isDecidedInactive) {
-              decided = { validationStatus: 'rejected', status: 'deleted' };
-            }
-          } else {
-            // Check if this pipeline span was already subsumed by an earlier consumed replacement span
-            const subsumedByConsumed = [...consumedReplacementSpans].some((ck) => {
-              const [cs, ce] = ck.split(':').map(Number);
-              return cs < Number(orig.end) && ce > Number(orig.start) && (cs !== Number(orig.start) || ce !== Number(orig.end));
-            });
-            if (subsumedByConsumed) {
+              consumedReplacementSpans.add(
+                `${Number(candidate.start)}:${Number(candidate.end)}:${String(candidate.label || '').trim().toLowerCase()}`
+              );
+            } else {
               decided = { validationStatus: 'rejected', status: 'deleted' };
             }
           }
+        }
+
+        if (decided && segEntities.includes(decided)) {
+          matchedDecisionEntries.add(decided);
         }
 
         let status = decided?.validationStatus || 'unreviewed';
@@ -675,17 +806,21 @@ function buildValidatedRecords(documents) {
        * round trip, which is how they stay out of the pipeline baseline on
        * re-import.
        */
-      const judgedSpanKeys = new Set(judged.map((j) => `${Number(j.start)}:${Number(j.end)}`));
+      const judgedFullKeys = new Set(
+        judged.map((j) => `${Number(j.start)}:${Number(j.end)}:${String(j.type || j.label || '').trim().toLowerCase()}`)
+      );
       const additions = segEntities
-        .filter(
-          (e) =>
-            !originalKeySet.has(`${Number(e.start)}:${Number(e.end)}`) &&
-            !consumedReplacementSpans.has(`${Number(e.start)}:${Number(e.end)}`) &&
-            !judgedSpanKeys.has(`${Number(e.start)}:${Number(e.end)}`) &&
+        .filter((e) => {
+          if (matchedDecisionEntries.has(e)) return false;
+          const fullKey = `${Number(e.start)}:${Number(e.end)}:${String(e.label || '').trim().toLowerCase()}`;
+          return (
+            !consumedReplacementSpans.has(fullKey) &&
+            !judgedFullKeys.has(fullKey) &&
             e.status !== 'deleted' &&
             e.validationStatus !== 'rejected'
-        )
-        .sort((a, b) => a.start - b.start || a.end - b.end)
+          );
+        })
+        .sort((a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || '')))
         .map((e) => {
           counts.added += 1;
           const addedAttrs = cleanAttributes(e.attributes);
@@ -702,7 +837,8 @@ function buildValidatedRecords(documents) {
           };
         });
 
-      const entities = judged.concat(additions);
+      const mergedEntities = judged.concat(additions);
+      const { entities, nestedCount, overlappingCount } = annotateOverlapMetadata(mergedEntities);
       const hasEntities = entities.length > 0;
       const complete = hasEntities ? counts.unreviewed === 0 : seg.nothingToValidate === true;
 
@@ -715,8 +851,8 @@ function buildValidatedRecords(documents) {
       totals.added += counts.added;
       totals.unreviewed += counts.unreviewed;
 
-      const metadataEntities = metadataSegEntities
-        .sort((a, b) => a.start - b.start || a.end - b.end)
+      const metadataEntitiesRaw = metadataSegEntities
+        .sort((a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || '')))
         .map((e) => {
           const metaAttrs = cleanAttributes(e.attributes);
           return {
@@ -731,14 +867,21 @@ function buildValidatedRecords(documents) {
             validation: { status: 'added' },
           };
         });
+      const metadataOverlap = annotateOverlapMetadata(metadataEntitiesRaw);
 
       records.push({
         ...source,
         entities,
-        ...(metadataEntities.length > 0 ? { metadata_entities: metadataEntities } : {}),
+        ...(metadataOverlap.entities.length > 0 ? { metadata_entities: metadataOverlap.entities } : {}),
         validation_summary: {
           entities: entities.length,
           ...counts,
+          ...(overlappingCount > 0
+            ? {
+                nested_spans: nestedCount,
+                overlapping_spans: overlappingCount,
+              }
+            : {}),
           complete,
           ...(hasEntities ? {} : { nothing_to_validate: seg.nothingToValidate === true }),
         },
@@ -861,6 +1004,10 @@ function buildRows(documents, options = {}) {
           }
         }
 
+        const rowOverlap = opts.resolveOverlaps
+          ? { entities: spans, nestedCount: 0, overlappingCount: 0 }
+          : annotateOverlapMetadata(spans);
+
         const id = `${docId || doc.filename}:${seg.index}:${lineIndex}`;
         const row = {
           id,
@@ -871,13 +1018,19 @@ function buildRows(documents, options = {}) {
           page: seg.page || 1,
           section: seg.section || seg.heading || `Section ${seg.index + 1}`,
           text,
-          entities: spans,
+          entities: rowOverlap.entities,
           review: {
             verified: rowVerified,
             verified_spans: verifiedSpans,
             model_spans: spans.filter((s) => s.origin === 'model').length,
             human_spans: spans.filter((s) => s.origin === 'human').length,
             total_spans: spans.length,
+            ...(rowOverlap.overlappingCount > 0
+              ? {
+                  nested_spans: rowOverlap.nestedCount,
+                  overlapping_spans: rowOverlap.overlappingCount,
+                }
+              : {}),
           },
         };
 
@@ -1028,6 +1181,7 @@ module.exports = {
   SCHEMA_VERSION,
   ANNOTATOR_ONLY_LABELS,
   VALIDATION_DECISIONS,
+  annotateOverlapMetadata,
   buildAnnotatedRecords,
   buildValidatedRecords,
   buildRows,

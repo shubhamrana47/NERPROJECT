@@ -8,6 +8,7 @@ import {
   getEntitySubtypeCount,
   SUBSUMED_ENTITY_TYPES,
 } from '../utils/entitySubtypes.js';
+import { buildNestedSpanTree } from '../utils/overlapLayout.js';
 
 /**
  * Every span in the passage on screen, as a working list. It sits beside the
@@ -438,7 +439,17 @@ export function LabelPicker({ span, anchorRect, onPick, onCancel }) {
 }
 
 /** One row of the annotation workflow's span list. */
-function AnnotationRow({ span, lineNumber, onUpdate, onDelete, onFocus, isFocused }) {
+function AnnotationRow({
+  span,
+  lineNumber,
+  onUpdate,
+  onDelete,
+  onFocus,
+  isFocused,
+  depth = 0,
+  parentSpan = null,
+  hasPartialOverlap = false,
+}) {
   const [editing, setEditing] = useState(false);
   const [anchorRect, setAnchorRect] = useState(null);
   const triggerRef = useRef(null);
@@ -446,6 +457,7 @@ function AnnotationRow({ span, lineNumber, onUpdate, onDelete, onFocus, isFocuse
   const isManual = span.source === 'human' || span.status === 'edited' || Boolean(span.isManual);
   const approved = span.status === 'approved';
   const confidence = Number(span.confidence ?? 1);
+  const isNested = depth > 0;
 
   const openPicker = () => {
     setAnchorRect(triggerRef.current?.getBoundingClientRect() || null);
@@ -454,11 +466,22 @@ function AnnotationRow({ span, lineNumber, onUpdate, onDelete, onFocus, isFocuse
 
   return (
     <li
+      data-nested-depth={depth}
+      style={isNested ? { paddingLeft: `${12 + Math.min(depth, 3) * 14}px` } : undefined}
       className={`border-b border-rule/70 px-3 py-2 transition last:border-0 ${
-        isFocused ? 'bg-paper' : 'hover:bg-paper/60'
+        isFocused ? 'bg-paper' : isNested ? 'bg-paper/35 hover:bg-paper/70' : 'hover:bg-paper/60'
       }`}
     >
       <div className="flex items-baseline gap-2">
+        {isNested && (
+          <span
+            className="shrink-0 font-mono text-[11px] text-ink-faint"
+            title={parentSpan ? `Nested inside "${parentSpan.text}" (${formatEntityLabel(parentSpan.label)})` : 'Nested entity'}
+            aria-hidden="true"
+          >
+            ↳
+          </span>
+        )}
         {lineNumber != null && (
           <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-ink-faint">
             {lineNumber}
@@ -472,6 +495,22 @@ function AnnotationRow({ span, lineNumber, onUpdate, onDelete, onFocus, isFocuse
         >
           {span.text}
         </button>
+        {isNested && (
+          <span
+            className="shrink-0 rounded border border-rule-strong bg-sheet px-1 py-px font-mono text-[9.5px] text-ink-soft"
+            title={parentSpan ? `Nested inside "${parentSpan.text}"` : 'Nested span'}
+          >
+            nested
+          </span>
+        )}
+        {!isNested && hasPartialOverlap && (
+          <span
+            className="shrink-0 rounded border border-rule-strong bg-sheet px-1 py-px font-mono text-[9.5px] text-ink-soft"
+            title="Overlaps another span in this passage; both are preserved cleanly on export."
+          >
+            overlaps
+          </span>
+        )}
         {isManual && (
           <span
             className="shrink-0 inline-flex items-center rounded border border-hand/40 bg-hand/10 px-1.5 py-0.5 text-[10px] font-mono font-semibold uppercase tracking-wider text-hand"
@@ -549,7 +588,17 @@ function AnnotationRow({ span, lineNumber, onUpdate, onDelete, onFocus, isFocuse
 }
 
 /** One row of the validation workflow's span list. */
-function ValidationRow({ span, lineNumber, onDecide, onDelete, onFocus, isFocused, overlaps }) {
+function ValidationRow({
+  span,
+  lineNumber,
+  onDecide,
+  onDelete,
+  onFocus,
+  isFocused,
+  overlaps,
+  depth = 0,
+  parentSpan = null,
+}) {
   const [editing, setEditing] = useState(false);
   const [anchorRect, setAnchorRect] = useState(null);
   const triggerRef = useRef(null);
@@ -564,6 +613,7 @@ function ValidationRow({ span, lineNumber, onDecide, onDelete, onFocus, isFocuse
   const isManual = Boolean(span.isManual) || decision === 'relabelled' || isAdded || span.source === 'human' || span.status === 'edited';
   const score = Number(span.confidence ?? 1);
   const sources = Array.isArray(span.sources) ? span.sources : null;
+  const isNested = depth > 0;
 
   const openPicker = () => {
     setAnchorRect(triggerRef.current?.getBoundingClientRect() || null);
@@ -572,11 +622,22 @@ function ValidationRow({ span, lineNumber, onDecide, onDelete, onFocus, isFocuse
 
   return (
     <li
+      data-nested-depth={depth}
+      style={isNested ? { paddingLeft: `${12 + Math.min(depth, 3) * 14}px` } : undefined}
       className={`border-b border-rule/70 px-3 py-2 transition last:border-0 ${
-        isFocused ? 'bg-paper' : 'hover:bg-paper/60'
+        isFocused ? 'bg-paper' : isNested ? 'bg-paper/35 hover:bg-paper/70' : 'hover:bg-paper/60'
       }`}
     >
       <div className="flex items-baseline gap-2">
+        {isNested && (
+          <span
+            className="shrink-0 font-mono text-[11px] text-ink-faint"
+            title={parentSpan ? `Nested inside "${parentSpan.text}" (${formatEntityLabel(parentSpan.label)})` : 'Nested entity'}
+            aria-hidden="true"
+          >
+            ↳
+          </span>
+        )}
         {lineNumber != null && (
           <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-ink-faint">
             {lineNumber}
@@ -667,10 +728,23 @@ function ValidationRow({ span, lineNumber, onDecide, onDelete, onFocus, isFocuse
           </>
         )}
 
-        {overlaps && (
+        {isNested && (
           <span
-            className="text-[11px] text-ink-faint"
-            title="Another span here covers some of the same words. Both are kept in the validated file; a training export keeps the one a person stands behind."
+            className="rounded border border-rule-strong bg-sheet px-1 py-px font-mono text-[9.5px] text-ink-soft"
+            title={
+              parentSpan
+                ? `Nested inside "${parentSpan.text}" (${formatEntityLabel(parentSpan.label)}). Both spans stay in the exported file linked via nested_in.`
+                : 'Nested entity. Both spans stay in the exported file linked via nested_in.'
+            }
+          >
+            nested
+          </span>
+        )}
+
+        {!isNested && overlaps && (
+          <span
+            className="rounded border border-rule-strong bg-sheet px-1 py-px font-mono text-[9.5px] text-ink-soft"
+            title="Overlaps another span here. Both are kept cleanly in the exported file with explicit nested_in / overlaps_with links."
           >
             overlaps
           </span>
@@ -764,24 +838,7 @@ export default function SpanListPanel({
     ? spans.filter((s) => !s.validationStatus || s.validationStatus === 'unreviewed').length
     : spans.filter((s) => s.status !== 'approved').length;
 
-  /*
-   * Spans covering some of the same words. Allowed — a person may well mark a
-   * longer phrase than the pipeline did — but worth seeing, because only one of
-   * them can survive into a training export.
-   */
-  const overlapping = new Set();
-  if (isValidation) {
-    for (let i = 0; i < spans.length; i += 1) {
-      for (let j = i + 1; j < spans.length; j += 1) {
-        if ((spans[i].field === 'metadata') !== (spans[j].field === 'metadata')) continue;
-        if (spans[i].start < spans[j].end && spans[j].start < spans[i].end) {
-          const prefix = spans[i].field === 'metadata' ? 'metadata:' : '';
-          overlapping.add(`${prefix}${spans[i].start}:${spans[i].end}`);
-          overlapping.add(`${prefix}${spans[j].start}:${spans[j].end}`);
-        }
-      }
-    }
-  }
+  const nestedTree = useMemo(() => buildNestedSpanTree(spans), [spans]);
 
   const counts = isValidation
     ? spans.reduce(
@@ -793,6 +850,17 @@ export default function SpanListPanel({
         {}
       )
     : null;
+
+  const isSpanFocused = (span) => {
+    if (!focusedSpan) return false;
+    if (focusedSpan._id && span._id) return String(focusedSpan._id) === String(span._id);
+    return (
+      (focusedSpan.field === 'metadata') === (span.field === 'metadata') &&
+      Number(focusedSpan.start) === Number(span.start) &&
+      Number(focusedSpan.end) === Number(span.end) &&
+      String(focusedSpan.label || '') === String(span.label || '')
+    );
+  };
 
   return (
     <div className="flex max-h-[32rem] flex-col overflow-hidden rounded-md border border-rule bg-sheet lg:h-full lg:max-h-none">
@@ -848,14 +916,10 @@ export default function SpanListPanel({
                   : 'No spans in this passage. Select words to add one.'}
           </li>
         ) : (
-          spans.map((span, i) => {
+          nestedTree.map(({ span, depth, parentSpan, hasPartialOverlap }, i) => {
             const fieldPrefix = span.field === 'metadata' ? 'metadata:' : '';
-            const key = span._id || `${fieldPrefix}${span.start}-${span.end}-${i}`;
-            const isFocused =
-              focusedSpan &&
-              (focusedSpan.field === 'metadata') === (span.field === 'metadata') &&
-              focusedSpan.start === span.start &&
-              focusedSpan.end === span.end;
+            const key = span._id || `${fieldPrefix}${span.start}-${span.end}-${span.label}-${i}`;
+            const isFocused = isSpanFocused(span);
             const lineNumber = lineNumberFor ? lineNumberFor(span) : null;
 
             return isValidation ? (
@@ -867,7 +931,9 @@ export default function SpanListPanel({
                 onDelete={onDelete}
                 onFocus={() => onFocusSpan && onFocusSpan(span)}
                 isFocused={isFocused}
-                overlaps={overlapping.has(`${fieldPrefix}${span.start}:${span.end}`)}
+                overlaps={hasPartialOverlap}
+                depth={depth}
+                parentSpan={parentSpan}
               />
             ) : (
               <AnnotationRow
@@ -878,6 +944,9 @@ export default function SpanListPanel({
                 onDelete={onDelete}
                 onFocus={() => onFocusSpan && onFocusSpan(span)}
                 isFocused={isFocused}
+                depth={depth}
+                parentSpan={parentSpan}
+                hasPartialOverlap={hasPartialOverlap}
               />
             );
           })

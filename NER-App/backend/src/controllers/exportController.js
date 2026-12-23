@@ -266,7 +266,8 @@ exports.datasetExport = async (req, res, next) => {
       verifiedOnly: isTruthy(req.query.verified),
       includeLowConfidence: req.query.low_confidence !== '0' && req.query.low_confidence !== 'false',
       minConfidence: Number(req.query.min_confidence || 0),
-      resolveOverlaps: req.query.overlaps !== 'keep',
+      // Annotated exports preserve nested/overlapping spans by default; pass overlaps=resolve to flatten.
+      resolveOverlaps: req.query.overlaps === 'resolve',
     };
 
     /*
@@ -330,7 +331,11 @@ exports.datasetExport = async (req, res, next) => {
       includeEmpty: req.query.include_empty !== '0' && req.query.include_empty !== 'false',
       includeLowConfidence: isTruthy(req.query.low_confidence),
       minConfidence: Number(req.query.min_confidence || 0),
-      resolveOverlaps: req.query.overlaps !== 'keep',
+      // Span-based formats (jsonl/json/spacy) preserve nested/overlapping spans by default;
+      // token-level BIO formats (conll/hf) resolve overlaps unless overlaps=keep is requested.
+      resolveOverlaps: needsTokens
+        ? req.query.overlaps !== 'keep'
+        : req.query.overlaps === 'resolve',
       split: isTruthy(req.query.split),
       withTokens: needsTokens,
     });
