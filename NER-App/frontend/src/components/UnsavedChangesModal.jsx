@@ -7,6 +7,7 @@ export default function UnsavedChangesModal({
   onSaveAndProceed,
   onDiscardAndProceed,
   isSaving = false,
+  error = '',
   targetPageNumber = null,
 }) {
   useEffect(() => {
@@ -54,6 +55,14 @@ export default function UnsavedChangesModal({
             <p className="mt-2 text-[13.5px] leading-relaxed text-ink-soft">
               You have made changes to the annotations on this page. Make sure you save or discard them before moving to {targetPageNumber ? `page ${targetPageNumber}` : 'the next page'}.
             </p>
+            {error && (
+              <p
+                role="alert"
+                className="mt-2.5 rounded-md border border-hand/30 bg-hand/5 px-3 py-2 text-[12px] leading-snug text-hand"
+              >
+                {error}
+              </p>
+            )}
           </div>
         </div>
 

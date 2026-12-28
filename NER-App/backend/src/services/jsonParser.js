@@ -309,6 +309,9 @@ function parseDocument(json) {
         sourceRecord: item,
         // Either annotations to resume, or pipeline entities to validate.
         ...classifyEntities(item.entities),
+        ...(Array.isArray(item.metadata_entities) && item.metadata_entities.length > 0
+          ? { importedMetadataEntities: item.metadata_entities }
+          : {}),
         passageId,
         passageTag,
         crops,

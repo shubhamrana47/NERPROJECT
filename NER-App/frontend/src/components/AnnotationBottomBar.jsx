@@ -41,7 +41,9 @@ export default function AnnotationBottomBar({
       } else {
         await annotation?.flushPendingWork?.();
       }
-      const saved = await downloadAnnotatedFile(docId, docFilename, docKind);
+      const saved = await downloadAnnotatedFile(docId, docFilename, docKind, {
+        onNotFound: () => annotation?.restoreDocumentIfNeeded?.(),
+      });
       setDownloadSuccess(
         `${saved.records.toLocaleString()} ${saved.records === 1 ? 'record' : 'records'} saved`
       );

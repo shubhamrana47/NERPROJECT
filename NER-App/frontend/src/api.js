@@ -28,7 +28,11 @@ async function req(url, opts) {
   try {
     const res = await fetch(url, opts);
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+    if (!res.ok) {
+      const err = new Error(data.error || `Request failed (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
     return data;
   } catch (err) {
     if (err.name === 'TypeError' || err.message.toLowerCase().includes('fetch')) {
@@ -73,6 +77,23 @@ export const saveSegmentEntities = (docId, segIndex, entities) =>
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ entities }),
+  });
+
+/**
+ * Re-creates a document in MongoDB with its original _id when post-export TTL
+ * cleanup deleted it while the user kept the document open in the browser.
+ */
+export const restoreDocument = (doc) =>
+  req(`${BASE}/restore`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      _id: doc?._id,
+      filename: doc?.filename,
+      kind: doc?.kind,
+      threshold: doc?.threshold,
+      segments: doc?.segments || [],
+    }),
   });
 
 /**
@@ -152,8 +173,12 @@ export const datasetUrl = (id, options = {}) => {
   return id ? `${BASE}/${id}/dataset${qs}` : `${BASE}/dataset${qs}`;
 };
 
-async function saveBlob(url, filename, { countLines = false } = {}) {
-  const res = await fetch(url);
+async function saveBlob(url, filename, { countLines = false, onNotFound = null } = {}) {
+  let res = await fetch(url);
+  if (res.status === 404 && typeof onNotFound === 'function') {
+    await onNotFound();
+    res = await fetch(url);
+  }
   if (!res.ok) throw new Error(`Export failed with status ${res.status}`);
 
   // Read the body as text first when we want to describe it: the same text is
@@ -192,12 +217,17 @@ function getSmallTimestamp(date = new Date()) {
   return `${y}-${m}-${d}_${h}-${min}-${s}`;
 }
 
-export const downloadAnnotatedFile = async (docId, _docFilename = 'document', kind = 'annotate') => {
+export const downloadAnnotatedFile = async (
+  docId,
+  _docFilename = 'document',
+  kind = 'annotate',
+  { onNotFound = null } = {}
+) => {
   // A validated file is a different thing from an annotated one, and the name
   // says which.
   const prefix = kind === 'validate' ? 'validated' : 'annotated';
   const filename = `${prefix}_${getSmallTimestamp()}.jsonl`;
-  return saveBlob(datasetUrl(docId, {}), filename, { countLines: true });
+  return saveBlob(datasetUrl(docId, {}), filename, { countLines: true, onNotFound });
 };
 
 /** Label Studio tasks, for review passes in Label Studio itself. */

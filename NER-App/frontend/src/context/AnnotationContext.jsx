@@ -28,6 +28,7 @@ export function AnnotationProvider({ children }) {
   const [recentLabels, setRecentLabels] = useState(readRecentLabels);
   const annotatorRef = useRef(null);
   const flushRef = useRef(null);
+  const restoreRef = useRef(null);
 
   const registerLineAnnotator = useCallback((handlers) => {
     annotatorRef.current = handlers;
@@ -45,6 +46,14 @@ export function AnnotationProvider({ children }) {
 
   const flushPendingWork = useCallback(async () => {
     if (typeof flushRef.current === 'function') await flushRef.current();
+  }, []);
+
+  const registerRestore = useCallback((fn) => {
+    restoreRef.current = fn;
+  }, []);
+
+  const restoreDocumentIfNeeded = useCallback(async () => {
+    if (typeof restoreRef.current === 'function') return restoreRef.current();
   }, []);
 
   /** Records a label as used, whichever route applied it. */
@@ -158,6 +167,8 @@ export function AnnotationProvider({ children }) {
       registerLineAnnotator,
       registerFlush,
       flushPendingWork,
+      registerRestore,
+      restoreDocumentIfNeeded,
       recentLabels,
       quickLabels,
       rememberLabel,
@@ -172,6 +183,8 @@ export function AnnotationProvider({ children }) {
       registerLineAnnotator,
       registerFlush,
       flushPendingWork,
+      registerRestore,
+      restoreDocumentIfNeeded,
       recentLabels,
       quickLabels,
       rememberLabel,

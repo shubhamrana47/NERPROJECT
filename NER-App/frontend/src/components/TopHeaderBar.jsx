@@ -36,7 +36,9 @@ export default function TopHeaderBar({
       // The file is built on the server, so anything still only on screen has
       // to be written first.
       await annotation?.flushPendingWork?.();
-      const saved = await downloadAnnotatedFile(doc._id, doc.filename, doc.kind);
+      const saved = await downloadAnnotatedFile(doc._id, doc.filename, doc.kind, {
+        onNotFound: () => annotation?.restoreDocumentIfNeeded?.(),
+      });
       setExportNote(describeExport(saved.filename, saved));
       setTimeout(() => setExportNote(''), 10000);
     } catch (e) {

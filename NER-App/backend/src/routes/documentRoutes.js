@@ -16,6 +16,7 @@ const upload = multer({
 
 // Document lifecycle routes
 router.post('/', upload.single('file'), documentController.upload);
+router.post('/restore', documentController.restore);
 router.get('/', documentController.list);
 
 // Corpus-wide export routes. These must be declared before '/:id', which would

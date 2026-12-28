@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import {
   reviewEntity,
   saveSegmentEntities,
+  restoreDocument,
   resetSegment,
   predictSegments,
   acknowledgeEmptyPassage,
@@ -80,7 +81,14 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
   const requestedRef = useRef(new Set());
   const messageTimerRef = useRef(null);
   const isDirtyRef = useRef(false);
+  const editVersionRef = useRef(0);
   const currentPassageIndexRef = useRef(passageIndex);
+
+  const setDirtyState = useCallback((dirty, { bumpVersion = false } = {}) => {
+    if (bumpVersion) editVersionRef.current += 1;
+    isDirtyRef.current = dirty;
+    setIsDirty(dirty);
+  }, []);
 
   useEffect(() => {
     currentPassageIndexRef.current = passageIndex;
@@ -92,9 +100,6 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
-  useEffect(() => {
-    isDirtyRef.current = isDirty;
-  }, [isDirty]);
   useEffect(() => {
     setViewMode(previewMode ? 'overview' : 'focus');
   }, [previewMode]);
@@ -243,8 +248,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     const incoming = currentPassage?.entities || [];
     setWorking(incoming);
     workingRef.current = incoming;
-    setIsDirty(false);
-    isDirtyRef.current = false;
+    setDirtyState(false, { bumpVersion: true });
     setFocusedSpan(null);
     annotation?.clearSelection?.();
     annotation?.setActiveEditingEntity?.(null);
@@ -327,8 +331,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         };
         setFocusedSpan(focusedNext);
         annotation?.setActiveEditingEntity?.(focusedNext);
-        setIsDirty(true);
-        isDirtyRef.current = true;
+        setDirtyState(true, { bumpVersion: true });
         setMessage('');
         return;
       }
@@ -612,11 +615,10 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       setFocusedSpan(focusedNext);
       annotation?.setActiveEditingEntity?.(focusedNext);
 
-      setIsDirty(true);
-      isDirtyRef.current = true;
+      setDirtyState(true, { bumpVersion: true });
       setMessage('');
     },
-    [isValidation, passage?.originalEntities, passage?.sourceRecord?.entities, annotation]
+    [isValidation, passage?.originalEntities, passage?.sourceRecord?.entities, annotation, setDirtyState]
   );
 
   const updateEntity = useCallback((target, changes) => {
@@ -693,10 +695,9 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         };
       });
     }
-    setIsDirty(true);
-    isDirtyRef.current = true;
+    setDirtyState(true, { bumpVersion: true });
     setMessage('');
-  }, [isValidation, annotation]);
+  }, [isValidation, annotation, setDirtyState]);
 
   /**
    * Records a decision against a pipeline entity. Nothing is removed: a
@@ -825,10 +826,9 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       annotation.setActiveEditingEntity(applyDecisionToFocus);
     }
 
-    setIsDirty(true);
-    isDirtyRef.current = true;
+    setDirtyState(true, { bumpVersion: true });
     setMessage('');
-  }, [passage?.originalEntities, annotation]);
+  }, [passage?.originalEntities, annotation, setDirtyState]);
 
   const deleteEntity = useCallback((target) => {
     const tOrigStart = target.originalStart !== undefined ? Number(target.originalStart) : Number(target.start);
@@ -891,10 +891,9 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     annotation?.setActiveEditingEntity?.(null);
     annotation?.clearSelection?.();
 
-    setIsDirty(true);
-    isDirtyRef.current = true;
+    setDirtyState(true, { bumpVersion: true });
     setMessage('');
-  }, [isValidation, passage?.originalEntities, focusedSpan, annotation]);
+  }, [isValidation, passage?.originalEntities, focusedSpan, annotation, setDirtyState]);
 
   /*
    * The label sidebar applies to whichever passage is open. Adding works in
@@ -946,13 +945,24 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     return run;
   }, []);
 
-  /** Applies the edit at once and writes behind the interface. */
+  const restoreCurrentDoc = useCallback(async () => {
+    const base = docRef.current;
+    if (!base) return;
+    await restoreDocument(base);
+  }, []);
+
+  useEffect(() => {
+    annotation?.registerRestore?.(restoreCurrentDoc);
+  }, [annotation?.registerRestore, restoreCurrentDoc]);
+
+  const isNotFoundError = (err) =>
+    err?.status === 404 || /\bnot found\b/i.test(String(err?.message || ''));
+
+  /** Applies the edit locally and persists it to the database, restoring automatically if TTL cleanup removed the doc. */
   const persist = useCallback(
-    (segIndex, entities, note) => {
+    (segIndex, entities, note, { editVersionAtStart } = {}) => {
+      const versionAtStart = editVersionAtStart ?? editVersionRef.current;
       setError('');
-      setIsDirty(false);
-      isDirtyRef.current = false;
-      if (note) flash(note);
 
       const sorted = [...entities].sort(
         (a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || ''))
@@ -967,12 +977,36 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       const payload = sorted.map(stripTempId);
 
       return enqueue(async () => {
-        const res = await saveSegmentEntities(docId, segIndex, payload).catch((e) => {
-          setError(`That passage could not be saved: ${e.message}. Press Save to try again.`);
-          setIsDirty(true);
-          isDirtyRef.current = true;
-          throw e;
-        });
+        let res;
+        try {
+          res = await saveSegmentEntities(docId, segIndex, payload);
+        } catch (e) {
+          if (isNotFoundError(e)) {
+            // Document was auto-deleted after an earlier export; restore it with the same _id and retry once.
+            try {
+              await restoreDocument(docRef.current);
+              res = await saveSegmentEntities(docId, segIndex, payload);
+            } catch (retryErr) {
+              window.clearTimeout(messageTimerRef.current);
+              setMessage('');
+              setError(`That passage could not be saved: ${retryErr.message}. Press Approve & Save All to try again.`);
+              setDirtyState(true);
+              throw retryErr;
+            }
+          } else {
+            window.clearTimeout(messageTimerRef.current);
+            setMessage('');
+            setError(`That passage could not be saved: ${e.message}. Press Approve & Save All to try again.`);
+            setDirtyState(true);
+            throw e;
+          }
+        }
+
+        const noNewEditsSinceSave = editVersionRef.current === versionAtStart;
+        if (noNewEditsSinceSave) {
+          setDirtyState(false);
+        }
+
         // Pick up stored ids, but only while this passage is untouched since.
         if (Array.isArray(res?.savedEntities)) {
           const now = docRef.current;
@@ -987,15 +1021,16 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           const isStillActive =
             activePassage &&
             (Number(activePassage.index) === Number(segIndex) || Number(currentPassageIndexRef.current) === Number(segIndex));
-          if (isStillActive && !isDirtyRef.current) {
+          if (isStillActive && noNewEditsSinceSave) {
             setWorking(stored);
             workingRef.current = stored;
           }
         }
+        if (note && noNewEditsSinceSave) flash(note);
         return res;
       });
     },
-    [applyDoc, enqueue, flash, passage]
+    [applyDoc, enqueue, flash, setDirtyState, setWorking]
   );
 
   const goToRef = useRef(() => {});
@@ -1020,13 +1055,12 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       const nextEntities = nextPassage?.entities || [];
       setWorking(nextEntities);
       workingRef.current = nextEntities;
-      setIsDirty(false);
-      isDirtyRef.current = false;
+      setDirtyState(false, { bumpVersion: true });
       setFocusedSpan(null);
       annotation?.clearSelection?.();
       annotation?.setActiveEditingEntity?.(null);
     },
-    [passageIndex, passages, totalPassages, annotation]
+    [passageIndex, passages, totalPassages, annotation, setDirtyState]
   );
 
   useEffect(() => {
@@ -1059,24 +1093,22 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     const savedEntities = (currentPassage?.entities || []).map((e) => ({ ...e }));
     setWorking(savedEntities);
     workingRef.current = savedEntities;
-    setIsDirty(false);
-    isDirtyRef.current = false;
+    setDirtyState(false, { bumpVersion: true });
     setFocusedSpan(null);
     annotation?.clearSelection?.();
     annotation?.setActiveEditingEntity?.(null);
     setError('');
     flash('Changes discarded');
-  }, [annotation, flash, passage, passageIndex, passages, setWorking]);
+  }, [annotation, flash, passage, passageIndex, passages, setDirtyState, setWorking]);
 
   const approveAll = useCallback(() => {
     const approved = workingRef.current.map((e) =>
       e.status === 'deleted' ? e : { ...e, status: 'approved', source: e.source || 'human' }
     );
     setWorking(approved);
-    setIsDirty(true);
-    isDirtyRef.current = true;
+    setDirtyState(true, { bumpVersion: true });
     return approved;
-  }, [setWorking]);
+  }, [setDirtyState, setWorking]);
 
   /** Validation: every entity still unjudged is confirmed as correct. */
   const confirmRemaining = useCallback(() => {
@@ -1096,10 +1128,9 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       return e;
     });
     setWorking(confirmed);
-    setIsDirty(true);
-    isDirtyRef.current = true;
+    setDirtyState(true, { bumpVersion: true });
     return confirmed;
-  }, [setWorking]);
+  }, [setDirtyState, setWorking]);
 
   /** Validation: a passage holding nothing still has to be acknowledged. */
   const handleNothingToValidate = useCallback(async () => {
@@ -1111,13 +1142,23 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       seg.index === segIndex ? { ...seg, nothingToValidate: true } : seg
     );
     applyDoc({ ...base, segments });
-    flash('Marked as nothing to validate');
 
     try {
-      await acknowledgeEmptyPassage(base._id, segIndex);
+      try {
+        await acknowledgeEmptyPassage(base._id, segIndex);
+      } catch (e) {
+        if (isNotFoundError(e)) {
+          await restoreDocument(docRef.current);
+          await acknowledgeEmptyPassage(base._id, segIndex);
+        } else {
+          throw e;
+        }
+      }
+      flash('Marked as nothing to validate');
       if (passageIndex < totalPassages - 1) await goToRef.current(passageIndex + 1);
     } catch (e) {
       setError(`That could not be recorded: ${e.message}`);
+      throw e;
     }
   }, [applyDoc, flash, passage, passageIndex, totalPassages]);
 
@@ -1130,6 +1171,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     const currentPassage = currentSegments[passageIndex] || passage;
     if (!currentPassage) return false;
     const segIdx = currentPassage.index != null ? currentPassage.index : passageIndex;
+    const versionAtStart = editVersionRef.current;
 
     let approved = [];
     if (isValidation) {
@@ -1139,8 +1181,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         isSavingRef.current = true;
         try {
           await handleNothingToValidate();
-          setIsDirty(false);
-          isDirtyRef.current = false;
+          setDirtyState(false);
           return true;
         } catch (err) {
           setError(`Save failed: ${err.message}`);
@@ -1150,8 +1191,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           isSavingRef.current = false;
         }
       }
-      approved = confirmRemaining();
-      approved = approved.map((e) => {
+      approved = workingRef.current.map((e) => {
         if (e.status === 'deleted' || e.validationStatus === 'rejected') {
           return { ...e, status: 'deleted', validationStatus: 'rejected' };
         }
@@ -1167,7 +1207,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
             ? 'relabelled'
             : isAdded
             ? 'added'
-            : (e.validationStatus || 'confirmed'),
+            : (e.validationStatus && e.validationStatus !== 'unreviewed' ? e.validationStatus : 'confirmed'),
         };
       });
     } else {
@@ -1200,28 +1240,31 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         approved,
         isValidation
           ? 'All annotations validated & saved to database'
-          : 'All annotations approved & saved to database'
+          : 'All annotations approved & saved to database',
+        { editVersionAtStart: versionAtStart }
       );
-      setIsDirty(false);
-      isDirtyRef.current = false;
+      if (editVersionRef.current === versionAtStart) {
+        setDirtyState(false);
+      }
       return true;
     } catch (err) {
+      window.clearTimeout(messageTimerRef.current);
+      setMessage('');
       setError(`Save failed: ${err.message}. Please click Approve & Save All to try again.`);
-      setIsDirty(true);
-      isDirtyRef.current = true;
+      setDirtyState(true);
       return false;
     } finally {
       setIsSaving(false);
       isSavingRef.current = false;
     }
   }, [
-    confirmRemaining,
     handleNothingToValidate,
     isValidation,
     passage,
     passageIndex,
     passages,
     persist,
+    setDirtyState,
     setWorking,
   ]);
 
@@ -1265,8 +1308,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     const baseline = (passage.originalEntities || []).map((e) => ({ ...e }));
     setWorking(baseline);
     workingRef.current = baseline;
-    setIsDirty(false);
-    isDirtyRef.current = false;
+    setDirtyState(false, { bumpVersion: true });
     flash('Back to model output');
     const docId = docRef.current._id;
     const segments = (docRef.current.segments || []).map((seg) =>
@@ -1526,6 +1568,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
                   isDirty={isDirty}
                   isSaving={isSaving}
                   message={message}
+                  error={error}
                   onApproveAndSaveAll={handleApproveAndSaveAll}
                   onApprove={handleApproveAndSaveAll}
                   onSave={handleApproveAndSaveAll}
@@ -1617,6 +1660,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
         onSaveAndProceed={handleModalSaveAndProceed}
         onDiscardAndProceed={handleModalDiscardAndProceed}
         isSaving={isSaving}
+        error={error}
         targetPageNumber={pendingNavigationIndex != null ? pendingNavigationIndex + 1 : null}
       />
     </div>

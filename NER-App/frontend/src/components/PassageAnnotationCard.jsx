@@ -82,6 +82,7 @@ export default function PassageAnnotationCard({
   isDirty,
   isSaving = false,
   message,
+  error = '',
   onApproveAndSaveAll,
   onApprove,
   onSave,
@@ -341,7 +342,16 @@ export default function PassageAnnotationCard({
           renderSentence={renderInteractive}
           tone={selectedSpan ? 'hand' : 'rule'}
           footer={
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-rule px-4 py-2.5">
+            <div className="border-t border-rule px-4 py-2.5">
+              {error && (
+                <p
+                  role="alert"
+                  className="mb-2 rounded border border-hand/30 bg-hand/5 px-3 py-1.5 text-[12px] text-hand"
+                >
+                  {error}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-4 text-[11.5px] text-ink-soft">
                 <span className="flex items-center gap-1.5">
                   <span className="inline-block h-0 w-4 border-b-2 border-solid border-machine" />
@@ -442,6 +452,7 @@ export default function PassageAnnotationCard({
                   <span>Next</span>
                   <ChevronRight className="h-4 w-4" />
                 </button>
+              </div>
               </div>
             </div>
           }

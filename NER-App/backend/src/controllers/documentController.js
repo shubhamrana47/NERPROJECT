@@ -3,6 +3,7 @@
  * Handles document upload, listing, retrieval, and deletion
  */
 
+const mongoose = require('mongoose');
 const Document = require('../models/Document');
 const { CANONICAL_TYPES, normalizeLabel } = require('../utils/exportUtils');
 const { parseDocument } = require('../services/jsonParser');
@@ -318,12 +319,16 @@ exports.upload = async (req, res, next) => {
      * can start the moment the file is parsed.
      */
     const segments = parsed.map((seg) => {
-      const { importedEntities, providedEntities, ...rest } = seg;
+      const { importedEntities, importedMetadataEntities, providedEntities, ...rest } = seg;
+      const metaText = String(rest.section || '').trim();
+
+      const hasImportedText = Array.isArray(importedEntities) && importedEntities.length > 0;
+      const hasImportedMeta = Array.isArray(importedMetadataEntities) && importedMetadataEntities.length > 0;
 
       // Re-uploading an exported file resumes it: its annotations come back and
       // the model is not asked to read those passages again.
-      if (Array.isArray(importedEntities) && importedEntities.length > 0) {
-        const restored = importedEntities
+      if (hasImportedText || hasImportedMeta) {
+        const restoredText = (hasImportedText ? importedEntities : [])
           .map((e) => ({
             text: String(e.text ?? '').trim(),
             label: String(e.label ?? e.type ?? '').trim(),
@@ -360,10 +365,43 @@ exports.upload = async (req, res, next) => {
           )
           .sort((a, b) => a.start - b.start || a.end - b.end);
 
+        const restoredMeta = (hasImportedMeta ? importedMetadataEntities : [])
+          .map((e) => ({
+            text: String(e.text ?? '').trim(),
+            label: String(e.label ?? e.type ?? '').trim(),
+            field: 'metadata',
+            subtype: e.subtype ? String(e.subtype).trim() : undefined,
+            attributes:
+              e.attributes && typeof e.attributes === 'object' && !Array.isArray(e.attributes)
+                ? e.attributes
+                : undefined,
+            start: Number(e.start),
+            end: Number(e.end),
+            confidence: e.confidence !== undefined ? Number(e.confidence) : 1,
+            status: e.status || 'approved',
+            source: 'human',
+            sources: ['manual'],
+            isManual: true,
+          }))
+          .filter(
+            (e) =>
+              e.text &&
+              e.label &&
+              metaText &&
+              Number.isFinite(e.start) &&
+              Number.isFinite(e.end) &&
+              e.end > e.start &&
+              e.end <= metaText.length &&
+              metaText.slice(e.start, e.end).toLowerCase() === e.text.toLowerCase()
+          )
+          .sort((a, b) => a.start - b.start || a.end - b.end);
+
+        const restored = [...restoredMeta, ...restoredText];
+
         return {
           ...rest,
           entities: restored,
-          originalEntities: restored.filter((e) => e.source === 'model'),
+          originalEntities: restoredText.filter((e) => e.source === 'model'),
           nerStatus: restored.length > 0 ? 'done' : skipNer ? 'skipped' : 'pending',
         };
       }
@@ -385,6 +423,87 @@ exports.upload = async (req, res, next) => {
     });
     res.status(201).json(doc);
   } catch (err) {
+    next(err);
+  }
+};
+
+// POST /api/documents/restore
+// Re-creates a document in MongoDB from the client's in-memory session state
+// using its original _id when post-export TTL cleanup deleted it while the
+// user still had the document open in their browser tab.
+exports.restore = async (req, res, next) => {
+  try {
+    const body = req.body || {};
+    const { _id, filename, kind, threshold, segments } = body;
+    if (!Array.isArray(segments) || segments.length === 0) {
+      return res.status(400).json({ error: 'segments array is required to restore document' });
+    }
+
+    const validId = _id && mongoose.Types.ObjectId.isValid(String(_id)) ? String(_id) : null;
+    if (validId) {
+      const existing = await Document.findById(validId);
+      if (existing) {
+        if (existing.expireAt || existing.exportedAt) {
+          existing.expireAt = null;
+          existing.exportedAt = null;
+          await existing.save();
+        }
+        return res.json({ ok: true, _id: existing._id, restored: false });
+      }
+    }
+
+    const cleanEntity = (e) => {
+      if (!e || typeof e !== 'object') return null;
+      const copy = { ...e };
+      if (!copy._id || String(copy._id).startsWith('temp_') || !mongoose.Types.ObjectId.isValid(String(copy._id))) {
+        delete copy._id;
+      }
+      return copy;
+    };
+
+    const sanitizedSegments = segments.map((seg, idx) => ({
+      index: seg.index != null ? Number(seg.index) : idx,
+      page: seg.page,
+      paragraph: seg.paragraph,
+      path: seg.path,
+      section: seg.section,
+      heading: seg.heading,
+      sourceRecord: seg.sourceRecord,
+      passageId: seg.passageId,
+      passageTag: seg.passageTag,
+      crops: Array.isArray(seg.crops) ? seg.crops : [],
+      stages: Array.isArray(seg.stages) ? seg.stages : [],
+      subjects: Array.isArray(seg.subjects) ? seg.subjects : [],
+      nerStatus: seg.nerStatus || 'skipped',
+      ...(seg.nothingToValidate ? { nothingToValidate: true } : {}),
+      text: seg.text || '',
+      entities: (Array.isArray(seg.entities) ? seg.entities : []).map(cleanEntity).filter(Boolean),
+      originalEntities: (Array.isArray(seg.originalEntities) ? seg.originalEntities : [])
+        .map(cleanEntity)
+        .filter(Boolean),
+      rejectedAnnotations: Array.isArray(seg.rejectedAnnotations) ? seg.rejectedAnnotations : [],
+    }));
+
+    const payload = {
+      ...(validId ? { _id: new mongoose.Types.ObjectId(validId) } : {}),
+      filename: filename || 'restored.jsonl',
+      kind: kind === 'validate' ? 'validate' : 'annotate',
+      threshold: Number.isFinite(Number(threshold)) ? Number(threshold) : Number(process.env.CONFIDENCE_THRESHOLD || 0.75),
+      segments: sanitizedSegments,
+      stats: computeStats(
+        sanitizedSegments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
+      ),
+      exportedAt: null,
+      expireAt: null,
+    };
+
+    const created = await Document.create(payload);
+    return res.status(201).json({ ok: true, _id: created._id, restored: true });
+  } catch (err) {
+    // Handle concurrent restore race gracefully if the same _id was just re-created
+    if (err && err.code === 11000 && req.body?._id) {
+      return res.json({ ok: true, _id: req.body._id, restored: false });
+    }
     next(err);
   }
 };
