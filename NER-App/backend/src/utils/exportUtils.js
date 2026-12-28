@@ -81,6 +81,39 @@ function normalizeLabel(rawLabel) {
   return CANONICAL_MAP[key] || clean;
 }
 
+/**
+ * Resolves an LLM-annotated entity ({ entity, level_1, level_2 } or { type, subtype })
+ * into NER-App's canonical 30-entity `label` and optional `subtype`.
+ */
+function resolveCanonicalLabelAndSubtype(rawEntity, rawLevel1, rawLevel2, rawSubtype) {
+  const ent = String(rawEntity ?? '').trim();
+  const l1 = String(rawLevel1 ?? '').trim();
+  const l2 = String(rawLevel2 ?? '').trim();
+  const sub = String(rawSubtype ?? '').trim();
+
+  const entKey = ent.toLowerCase().replace(/[\s_/\-()]+/g, '');
+  const l1Key = l1.toLowerCase().replace(/[\s_/\-()]+/g, '');
+
+  // FINAL_ENTITY_TABLE groups Natural_Disaster and WeatherWarning under "Weather Risk"
+  if (entKey === 'weatherrisk') {
+    if (l1Key === 'naturaldisaster') return { label: 'Natural_Disaster', subtype: undefined };
+    if (l1Key === 'weatherwarning') return { label: 'WeatherWarning', subtype: undefined };
+  }
+
+  // Standalone "Season" maps to Time (TIME) > Season
+  if (entKey === 'season') {
+    return { label: 'Time (TIME)', subtype: sub || 'Season' };
+  }
+
+  const label = CANONICAL_TYPES.includes(ent) ? ent : normalizeLabel(ent);
+  let subtype = sub || undefined;
+  if (!subtype) {
+    if (l1 && l2) subtype = `${l1} > ${l2}`;
+    else if (l1) subtype = l1;
+  }
+  return { label, subtype };
+}
+
 function normalizeAndDeduplicateEntities(entities, segmentText = '') {
   if (!Array.isArray(entities) || entities.length === 0) return [];
 
@@ -262,6 +295,7 @@ module.exports = {
   CANONICAL_TYPES,
   CANONICAL_MAP,
   normalizeLabel,
+  resolveCanonicalLabelAndSubtype,
   normalizeAndDeduplicateEntities,
   splitSentencesWithOffsets,
 };

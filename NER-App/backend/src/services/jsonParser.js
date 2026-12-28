@@ -57,7 +57,10 @@ function toStringList(value) {
  * apart by which key the entities actually use, not by the file name.
  */
 const looksProvided = (e) =>
-  e && typeof e === 'object' && typeof e.type === 'string' && e.type.trim() !== '';
+  e &&
+  typeof e === 'object' &&
+  ((typeof e.type === 'string' && e.type.trim() !== '') ||
+    (typeof e.entity === 'string' && e.entity.trim() !== ''));
 const looksAnnotated = (e) =>
   e && typeof e === 'object' && typeof e.label === 'string' && e.label.trim() !== '';
 

@@ -576,6 +576,21 @@ function buildValidatedRecords(documents) {
 
       const rawOriginal = Array.isArray(source.entities) ? source.entities : [];
       const original = rawOriginal.filter((orig) => !isHumanAddedBaseline(orig));
+      const usesEntityKeySchema = rawOriginal.some(
+        (orig) => orig && typeof orig.entity === 'string' && orig.entity.trim() !== ''
+      );
+      const llmSchemaFields = (labelVal, subtypeVal) => {
+        if (!usesEntityKeySchema) return {};
+        const out = { entity: labelVal };
+        if (subtypeVal && String(subtypeVal).includes('>')) {
+          const [l1, l2] = String(subtypeVal).split('>').map((s) => s.trim());
+          if (l1) out.level_1 = l1;
+          if (l2) out.level_2 = l2;
+        } else if (subtypeVal) {
+          out.level_1 = String(subtypeVal).trim();
+        }
+        return out;
+      };
       const originalKeySet = new Set(original.map((o) => `${Number(o.start)}:${Number(o.end)}`));
 
       // Deduplicate body seg.entities by start:end:label, preserving nested/overlapping and multi-label spans
@@ -748,10 +763,12 @@ function buildValidatedRecords(documents) {
                   : Number(orig.score ?? 1),
             };
             const decidedAttrs = cleanAttributes(decided?.attributes);
+            const { level_1: _oldL1, level_2: _oldL2, ...origRest } = orig;
             return {
-              ...orig,
+              ...origRest,
               text: decided.text,
               type: decided.label || orig.type,
+              ...llmSchemaFields(decided.label || orig.type, decided.subtype),
               ...(decided.subtype ? { subtype: decided.subtype } : {}),
               ...(decidedAttrs ? { attributes: decidedAttrs } : {}),
               start: Number(decided.start),
@@ -773,14 +790,16 @@ function buildValidatedRecords(documents) {
           }
 
           const decidedAttrs = cleanAttributes(decided?.attributes);
+          const { level_1: _oldL1, level_2: _oldL2, ...origRest } = orig;
           return {
-            ...orig,
+            ...origRest,
             // The corrected type is what a consumer reads; what the pipeline
             // said is preserved beside it. The stored originalLabel wins over
             // the record's own type, because after one round trip the record
             // already carries the correction and would otherwise report it as
             // the original.
             type: decided.label,
+            ...llmSchemaFields(decided.label, decided.subtype),
             ...(decided.subtype ? { subtype: decided.subtype } : {}),
             ...(decidedAttrs ? { attributes: decidedAttrs } : {}),
             ...runnerUpOverlay(orig, decided.runnerUp || decided.originalLabel || orig.type),
@@ -791,6 +810,7 @@ function buildValidatedRecords(documents) {
         const confirmedAttrs = cleanAttributes(decided?.attributes);
         return {
           ...orig,
+          ...(decided?.subtype ? llmSchemaFields(decided.label || orig.type, decided.subtype) : {}),
           ...(decided?.subtype ? { subtype: decided.subtype } : {}),
           ...(confirmedAttrs ? { attributes: confirmedAttrs } : {}),
           validation: { status },
@@ -827,6 +847,7 @@ function buildValidatedRecords(documents) {
           return {
             text: e.text,
             type: e.label,
+            ...llmSchemaFields(e.label, e.subtype),
             ...(e.subtype ? { subtype: e.subtype } : {}),
             ...(addedAttrs ? { attributes: addedAttrs } : {}),
             start: e.start,

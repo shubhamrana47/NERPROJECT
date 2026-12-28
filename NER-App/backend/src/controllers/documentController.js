@@ -5,7 +5,7 @@
 
 const mongoose = require('mongoose');
 const Document = require('../models/Document');
-const { CANONICAL_TYPES, normalizeLabel } = require('../utils/exportUtils');
+const { CANONICAL_TYPES, normalizeLabel, resolveCanonicalLabelAndSubtype } = require('../utils/exportUtils');
 const { parseDocument } = require('../services/jsonParser');
 const { computeStats, isAiEnabled } = require('../services/nerService');
 
@@ -42,20 +42,118 @@ const isAddedByHand = (e) => {
  * A validated file uploaded again brings its decisions back through each
  * entity's `validation` block.
  */
+const isWordChar = (ch) => Boolean(ch && /[A-Za-z0-9]/.test(ch));
+
+function hasCleanBoundaries(text, start, end) {
+  const first = text[start];
+  const last = text[end - 1];
+  const before = start > 0 ? text[start - 1] : '';
+  const after = end < text.length ? text[end] : '';
+  return (!isWordChar(first) || !isWordChar(before)) && (!isWordChar(last) || !isWordChar(after));
+}
+
+function findNextMatch(text, lower, needle, needleLower, fromPos, usedKeys, { exactCase, requireBoundary, allowUsed }) {
+  const hay = exactCase ? text : lower;
+  const sub = exactCase ? needle : needleLower;
+  let pos = Math.max(0, fromPos);
+  while (pos <= hay.length - sub.length) {
+    const idx = hay.indexOf(sub, pos);
+    if (idx === -1) return -1;
+    const end = idx + needle.length;
+    const key = `${idx}:${end}`;
+    if ((!requireBoundary || hasCleanBoundaries(text, idx, end)) && (allowUsed || !usedKeys.has(key))) {
+      return idx;
+    }
+    pos = idx + 1;
+  }
+  return -1;
+}
+
+/**
+ * Resolves missing character offsets for LLM pre-annotated entities
+ * (e.g., `{ text, entity, level_1 }` without `start`/`end`) using sequential
+ * word-boundary-aware matching against `text`.
+ */
+function resolveProvidedOffsets(provided, text) {
+  const lower = text.toLowerCase();
+  const usedKeys = new Set();
+  let cursor = 0;
+
+  return provided.map((raw) => {
+    if (!raw || typeof raw !== 'object') return raw;
+    const entityText = String(raw.text ?? '').trim();
+    if (!entityText) return raw;
+
+    const hasExplicitOffsets =
+      raw.start !== undefined &&
+      raw.end !== undefined &&
+      Number.isFinite(Number(raw.start)) &&
+      Number.isFinite(Number(raw.end));
+
+    if (hasExplicitOffsets) {
+      const s = Number(raw.start);
+      const e = Number(raw.end);
+      if (e > s && e <= text.length && text.slice(s, e) === entityText) {
+        usedKeys.add(`${s}:${e}`);
+        if (s >= cursor) cursor = e;
+      }
+      return raw;
+    }
+
+    const needleLower = entityText.toLowerCase();
+    const attempts = [
+      [cursor, true, true, false],
+      [cursor, false, true, false],
+      [0, true, true, false],
+      [0, false, true, false],
+      [cursor, true, false, false],
+      [cursor, false, false, false],
+      [0, true, false, false],
+      [0, false, false, false],
+      [0, false, true, true],
+      [0, false, false, true],
+    ];
+
+    let idx = -1;
+    for (const [fromPos, exactCase, requireBoundary, allowUsed] of attempts) {
+      idx = findNextMatch(text, lower, entityText, needleLower, fromPos, usedKeys, {
+        exactCase,
+        requireBoundary,
+        allowUsed,
+      });
+      if (idx !== -1) break;
+    }
+
+    if (idx === -1) return raw;
+
+    const end = idx + entityText.length;
+    usedKeys.add(`${idx}:${end}`);
+    if (idx >= cursor) cursor = end;
+    return {
+      ...raw,
+      start: idx,
+      end,
+      text: text.slice(idx, end),
+    };
+  });
+}
+
 function buildProvidedEntities(provided, text, ingest) {
   const out = [];
+  const resolvedSourceEntities = [];
+  const withOffsets = resolveProvidedOffsets(provided, text);
 
-  for (const raw of provided) {
+  for (const raw of withOffsets) {
     if (!raw || typeof raw !== 'object') continue;
 
     const entityText = String(raw.text ?? '').trim();
-    const type = String(raw.type ?? '').trim();
+    const rawType = String(raw.type ?? raw.entity ?? '').trim();
     const start = Number(raw.start);
     const end = Number(raw.end);
 
     const usable =
       entityText &&
-      type &&
+      rawType &&
       Number.isFinite(start) &&
       Number.isFinite(end) &&
       end > start &&
@@ -67,7 +165,12 @@ function buildProvidedEntities(provided, text, ingest) {
       continue;
     }
 
-    const label = CANONICAL_TYPES.includes(type) ? type : normalizeLabel(type);
+    const { label, subtype: resolvedSubtype } = resolveCanonicalLabelAndSubtype(
+      rawType,
+      raw.level_1,
+      raw.level_2,
+      raw.subtype
+    );
     const block = raw.validation && typeof raw.validation === 'object' ? raw.validation : null;
     const restored =
       block && VALIDATION_STATUSES.includes(block.status) ? block.status : 'unreviewed';
@@ -107,6 +210,8 @@ function buildProvidedEntities(provided, text, ingest) {
       ? raw.sources.map((s) => String(s))
       : raw.source
       ? [String(raw.source)]
+      : raw.entity && !raw.type
+      ? ['llm']
       : undefined;
 
     const rejBlock = raw.rejected_annotation || raw.rejectedAnnotation || block?.rejected_annotation;
@@ -114,10 +219,22 @@ function buildProvidedEntities(provided, text, ingest) {
       ? rejBlock.sources.map((s) => String(s))
       : rawSources;
 
+    // Keep sourceRecord.entities enriched with resolved offsets & canonical type
+    // so saveSegmentEntities and buildValidatedRecords can match them cleanly.
+    resolvedSourceEntities.push({
+      ...raw,
+      text: entityText,
+      type: raw.type || label,
+      ...(resolvedSubtype && !raw.subtype ? { subtype: resolvedSubtype } : {}),
+      start,
+      end,
+      ...(rawSources && !raw.sources ? { sources: rawSources } : {}),
+    });
+
     out.push({
       text: entityText,
       label: restored === 'relabelled' && block.type ? String(block.type).trim() || label : label,
-      subtype: raw.subtype ? String(raw.subtype).trim() : undefined,
+      subtype: resolvedSubtype,
       attributes:
         raw.attributes && typeof raw.attributes === 'object' && !Array.isArray(raw.attributes)
           ? raw.attributes
@@ -157,11 +274,10 @@ function buildProvidedEntities(provided, text, ingest) {
     ingest.provided += 1;
   }
 
-  // Deduplicate spans at the exact same start:end offsets (e.g. if an already-overwritten span
-  // and a legacy appended 'human' span both exist at the same offsets in the uploaded file).
+  // Deduplicate spans at the exact same start:end:label offsets (preserving multi-label spans)
   const bySpanKey = new Map();
   for (const item of out) {
-    const k = `${item.start}:${item.end}`;
+    const k = `${item.start}:${item.end}:${String(item.label || '').trim().toLowerCase()}`;
     const existing = bySpanKey.get(k);
     if (!existing) {
       bySpanKey.set(k, item);
@@ -176,7 +292,10 @@ function buildProvidedEntities(provided, text, ingest) {
     }
   }
 
-  return [...bySpanKey.values()].sort((a, b) => a.start - b.start || a.end - b.end);
+  return {
+    entities: [...bySpanKey.values()].sort((a, b) => a.start - b.start || b.end - a.end),
+    resolvedSourceEntities,
+  };
 }
 
 // POST /api/documents
@@ -265,8 +384,21 @@ exports.upload = async (req, res, next) => {
 
     if (isValidation) {
       const segments = parsed.map((seg) => {
-        const { providedEntities = [], importedEntities, ...rest } = seg;
-        const entities = buildProvidedEntities(providedEntities, rest.text, ingest);
+        const { providedEntities = [], importedEntities, importedMetadataEntities, ...rest } = seg;
+        const { entities, resolvedSourceEntities } = buildProvidedEntities(providedEntities, rest.text, ingest);
+
+        // If the uploaded LLM pre-annotated records used { entity, level_1 } without offsets,
+        // update sourceRecord.entities with the resolved offsets/type so validation saves & exports
+        // can overwrite them cleanly while preserving relationships and other fields verbatim.
+        const hadMissingOffsets = providedEntities.some(
+          (e) => e && (e.start === undefined || e.end === undefined || (!e.type && e.entity))
+        );
+        if (hadMissingOffsets && rest.sourceRecord && typeof rest.sourceRecord === 'object') {
+          rest.sourceRecord = {
+            ...rest.sourceRecord,
+            entities: resolvedSourceEntities,
+          };
+        }
 
         /*
          * A validated file carries its own progress: a passage someone read and
