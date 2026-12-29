@@ -58,7 +58,7 @@ function computeStats(segments) {
  * the model is never called.
  */
 function isAiEnabled() {
-  return Boolean((process.env.AI_SERVICE_URL || '').trim());
+  return false;
 }
 
 module.exports = { runNER, routeEntity, computeStats, isAiEnabled };

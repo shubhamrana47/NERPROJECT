@@ -91,12 +91,12 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '50mb' }));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
-// Health check: confirms the HTTP server is responding and reports AI service state
+// Health check: confirms the HTTP server is responding
 app.get('/health', (_req, res) => {
   res.status(200).json({
     status: 'ok',
     service: 'ner-backend',
-    aiEnabled: Boolean((process.env.AI_SERVICE_URL || '').trim()),
+    aiEnabled: false,
   });
 });
 
