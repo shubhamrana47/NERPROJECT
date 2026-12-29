@@ -237,10 +237,24 @@ test('SegmentDoc collection storage: fast initial 20-passage upload, background 
   assert.equal(rel1.entitySyncStatus, 'entity_relabelled', 'Relationship using relabelled "First cutting" is synced');
   assert.equal(rel1.head_entity_type, 'Measurement', 'Head entity type updated automatically from Step 1');
 
-  // 5. Step 2 relationship verification save (reject rel0, confirm rel1, add 1 manual relationship)
+  // 5. Step 2 relationship verification save (reject rel0, swap+relabel rel1 & click confirm -> stays edited, add 1 manual relationship)
   const verifiedRels = [
     { ...rel0, validationStatus: 'rejected' },
-    { ...rel1, validationStatus: 'confirmed' },
+    {
+      ...rel1,
+      head_entity: rel1.tail_entity,
+      head_entity_type: rel1.tail_entity_type,
+      tail_entity: rel1.head_entity,
+      tail_entity_type: rel1.head_entity_type,
+      relationship: 'season_for_action',
+      originalRelationship: rel1.relationship,
+      originalHeadEntity: rel1.head_entity,
+      originalHeadEntityType: rel1.head_entity_type,
+      originalTailEntity: rel1.tail_entity,
+      originalTailEntityType: rel1.tail_entity_type,
+      // Even if client sends 'confirmed', backend must preserve 'edited' + original_llm_prediction
+      validationStatus: 'confirmed',
+    },
     {
       head_entity: 'First cutting',
       head_entity_type: 'Measurement',
@@ -266,21 +280,33 @@ test('SegmentDoc collection storage: fast initial 20-passage upload, background 
   );
   assert.equal(saveRelRes.body.ok, true);
   assert.equal(saveRelRes.body.savedCount, 3);
+  assert.equal(saveRelRes.body.savedRelationships[1].validationStatus, 'edited');
 
-  // 6. Export preserves validated relationships and summary
+  // 6. Export preserves Option 1 schema: original_llm_prediction + changes + summary
   const storedSeg0 = await SegmentDoc.findOne({ documentId: uploadRes.body._id, index: 0 });
   const exported = buildValidatedRecords([{ ...updatedDoc, segments: [storedSeg0] }]);
   const rec0 = exported.records[0];
   assert.equal(rec0.relationships.length, 3);
   assert.equal(rec0.relationships[0].validation.status, 'rejected');
-  assert.equal(rec0.relationships[1].validation.status, 'confirmed');
-  assert.equal(rec0.relationships[1].head_entity_type, 'Measurement');
+  assert.equal(rec0.relationships[0].validation.original_llm_prediction.relationship, 'has_management_action');
+  assert.equal(rec0.relationships[1].validation.status, 'edited');
+  assert.deepEqual(rec0.relationships[1].validation.changes, ['swapped_direction', 'relabelled_relationship']);
+  assert.deepEqual(rec0.relationships[1].validation.original_llm_prediction, {
+    head_entity: 'First cutting',
+    head_entity_type: 'Measurement',
+    relationship: 'occurs_in_season',
+    tail_entity_type: 'Time (TIME)',
+    tail_entity: 'rabi season',
+    source: 'llm',
+  });
+  assert.equal(rec0.relationships[1].source, 'human');
   assert.equal(rec0.relationships[2].validation.status, 'added');
+  assert.equal(rec0.relationships[2].source, 'human');
   assert.deepEqual(rec0.relationship_validation_summary, {
     relationships: 3,
-    confirmed: 1,
+    confirmed: 0,
     rejected: 1,
-    edited: 0,
+    edited: 1,
     added: 1,
     unreviewed: 0,
     complete: true,

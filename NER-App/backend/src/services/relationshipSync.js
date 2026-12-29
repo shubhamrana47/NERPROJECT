@@ -102,17 +102,37 @@ function buildProvidedRelationships(rawRelationships, entities = []) {
     const tailMatch = findMatchingEntity(tailText, tailType, entities, raw.tail_start, raw.tail_end);
 
     const block = raw.validation && typeof raw.validation === 'object' ? raw.validation : null;
+    const origPred =
+      block?.original_llm_prediction && typeof block.original_llm_prediction === 'object'
+        ? block.original_llm_prediction
+        : null;
     const restored =
       block && REL_VALIDATION_STATUSES.includes(block.status) ? block.status : 'unreviewed';
 
-    const origRel = String(block?.original_relationship || raw.originalRelationship || relName);
-    const origHead = String(block?.original_head_entity || raw.originalHeadEntity || headText);
-    const origHeadType = String(
-      block?.original_head_entity_type || raw.originalHeadEntityType || headType || headMatch?.label || ''
+    const origRel = String(
+      origPred?.relationship || block?.original_relationship || raw.originalRelationship || relName
     );
-    const origTail = String(block?.original_tail_entity || raw.originalTailEntity || tailText);
+    const origHead = String(
+      origPred?.head_entity || block?.original_head_entity || raw.originalHeadEntity || headText
+    );
+    const origHeadType = String(
+      origPred?.head_entity_type ||
+        block?.original_head_entity_type ||
+        raw.originalHeadEntityType ||
+        headType ||
+        headMatch?.label ||
+        ''
+    );
+    const origTail = String(
+      origPred?.tail_entity || block?.original_tail_entity || raw.originalTailEntity || tailText
+    );
     const origTailType = String(
-      block?.original_tail_entity_type || raw.originalTailEntityType || tailType || tailMatch?.label || ''
+      origPred?.tail_entity_type ||
+        block?.original_tail_entity_type ||
+        raw.originalTailEntityType ||
+        tailType ||
+        tailMatch?.label ||
+        ''
     );
 
     const isAdded = restored === 'added' || raw.source === 'human' || raw.source === 'manual';

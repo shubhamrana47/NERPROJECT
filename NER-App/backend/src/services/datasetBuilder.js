@@ -901,10 +901,44 @@ function buildValidatedRecords(documents) {
       if (segRels.length > 0 && hasAnyRelDecisionOrSync) {
         const relCounts = { confirmed: 0, rejected: 0, edited: 0, added: 0, unreviewed: 0 };
         exportedRelationships = segRels.map((r) => {
-          const st = r.validationStatus || 'unreviewed';
+          const origHead = r.originalHeadEntity || r.head_entity;
+          const origHeadType = r.originalHeadEntityType || r.head_entity_type;
+          const origRel = r.originalRelationship || r.relationship;
+          const origTail = r.originalTailEntity || r.tail_entity;
+          const origTailType = r.originalTailEntityType || r.tail_entity_type;
+
+          const swappedDirection =
+            origHead === r.tail_entity &&
+            origTail === r.head_entity &&
+            origHead !== origTail;
+          const relabelledRelationship = Boolean(r.originalRelationship && r.originalRelationship !== r.relationship);
+          const headOrTailChanged =
+            !swappedDirection &&
+            ((r.originalHeadEntity && r.originalHeadEntity !== r.head_entity) ||
+              (r.originalTailEntity && r.originalTailEntity !== r.tail_entity));
+          const entityTypeUpdated =
+            !swappedDirection &&
+            ((r.originalHeadEntityType && r.originalHeadEntityType !== r.head_entity_type) ||
+              (r.originalTailEntityType && r.originalTailEntityType !== r.tail_entity_type));
+
+          const changes = [];
+          if (swappedDirection) changes.push('swapped_direction');
+          if (relabelledRelationship) changes.push('relabelled_relationship');
+          if (headOrTailChanged) changes.push('changed_entities');
+          if (entityTypeUpdated) changes.push('entity_type_updated');
+
+          let st = r.validationStatus || 'unreviewed';
+          if (
+            st === 'confirmed' &&
+            (swappedDirection || relabelledRelationship || headOrTailChanged)
+          ) {
+            st = 'edited';
+          }
+
           if (relCounts[st] !== undefined) relCounts[st] += 1;
           else relCounts.unreviewed += 1;
 
+          const isHumanModified = st === 'edited' || st === 'added';
           const baseRel = {
             head_entity: r.head_entity,
             head_entity_type: r.head_entity_type,
@@ -918,29 +952,51 @@ function buildValidatedRecords(documents) {
             ...(r.entitySyncStatus && r.entitySyncStatus !== 'ok'
               ? { entity_sync_status: r.entitySyncStatus }
               : {}),
+            ...(isHumanModified ? { source: 'human' } : {}),
           };
 
           if (st === 'unreviewed') return baseRel;
+
+          const originalLlmPrediction = {
+            head_entity: origHead,
+            head_entity_type: origHeadType,
+            relationship: origRel,
+            tail_entity_type: origTailType,
+            tail_entity: origTail,
+            source: 'llm',
+          };
+
+          if (st === 'added') {
+            return {
+              ...baseRel,
+              validation: { status: 'added' },
+            };
+          }
+
+          if (st === 'rejected') {
+            return {
+              ...baseRel,
+              validation: {
+                status: 'rejected',
+                original_llm_prediction: originalLlmPrediction,
+              },
+            };
+          }
+
+          if (st === 'edited' || changes.length > 0) {
+            return {
+              ...baseRel,
+              validation: {
+                status: st,
+                ...(changes.length > 0 ? { changes } : {}),
+                original_llm_prediction: originalLlmPrediction,
+              },
+            };
+          }
+
           return {
             ...baseRel,
-            validation: {
-              status: st,
-              ...(st === 'edited' && r.originalRelationship
-                ? { original_relationship: r.originalRelationship }
-                : {}),
-              ...(r.originalHeadEntity && r.originalHeadEntity !== r.head_entity
-                ? { original_head_entity: r.originalHeadEntity }
-                : {}),
-              ...(r.originalHeadEntityType && r.originalHeadEntityType !== r.head_entity_type
-                ? { original_head_entity_type: r.originalHeadEntityType }
-                : {}),
-              ...(r.originalTailEntity && r.originalTailEntity !== r.tail_entity
-                ? { original_tail_entity: r.originalTailEntity }
-                : {}),
-              ...(r.originalTailEntityType && r.originalTailEntityType !== r.tail_entity_type
-                ? { original_tail_entity_type: r.originalTailEntityType }
-                : {}),
-            },
+            validation: { status: st },
           };
         });
         relSummary = {

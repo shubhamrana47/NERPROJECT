@@ -118,9 +118,23 @@ export default function RelationshipVerificationPanel({
     onChangeRelationships(next);
   };
 
+  const hasLlmModification = (r) => {
+    if (!r || r.validationStatus === 'added') return false;
+    return Boolean(
+      (r.originalRelationship && r.originalRelationship !== r.relationship) ||
+      (r.originalHeadEntity && r.originalHeadEntity !== r.head_entity) ||
+      (r.originalTailEntity && r.originalTailEntity !== r.tail_entity)
+    );
+  };
+
   const handleDecide = (idx, status) => {
     const cur = relationships[idx];
     if (!cur) return;
+    if (status === 'confirmed' && hasLlmModification(cur)) {
+      // Keep 'edited' status so original_llm_prediction is always preserved
+      updateAt(idx, { validationStatus: 'edited', source: 'human', isManual: true });
+      return;
+    }
     const nextStatus = cur.validationStatus === status ? 'unreviewed' : status;
     updateAt(idx, { validationStatus: nextStatus });
   };
@@ -137,11 +151,13 @@ export default function RelationshipVerificationPanel({
       tail_entity_type: cur.head_entity_type,
       tail_start: cur.head_start,
       tail_end: cur.head_end,
+      originalRelationship: cur.originalRelationship || cur.relationship,
       originalHeadEntity: cur.originalHeadEntity || cur.head_entity,
       originalHeadEntityType: cur.originalHeadEntityType || cur.head_entity_type,
       originalTailEntity: cur.originalTailEntity || cur.tail_entity,
       originalTailEntityType: cur.originalTailEntityType || cur.tail_entity_type,
       validationStatus: cur.validationStatus === 'added' ? 'added' : 'edited',
+      source: 'human',
       isManual: true,
     });
   };
@@ -160,8 +176,13 @@ export default function RelationshipVerificationPanel({
     if (!cleaned || !cur || cleaned === cur.relationship) return;
     updateAt(idx, {
       originalRelationship: cur.originalRelationship || cur.relationship,
+      originalHeadEntity: cur.originalHeadEntity || cur.head_entity,
+      originalHeadEntityType: cur.originalHeadEntityType || cur.head_entity_type,
+      originalTailEntity: cur.originalTailEntity || cur.tail_entity,
+      originalTailEntityType: cur.originalTailEntityType || cur.tail_entity_type,
       relationship: cleaned,
       validationStatus: cur.validationStatus === 'added' ? 'added' : 'edited',
+      source: 'human',
       isManual: true,
     });
   };
@@ -561,6 +582,18 @@ export default function RelationshipVerificationPanel({
                     )}
                   </div>
                 </div>
+
+                {/* Previous LLM prediction summary (when swapped or relabelled) */}
+                {hasLlmModification(rel) && (
+                  <p className="border-t border-rule/40 bg-paper/35 px-4 py-1.5 text-[11.5px] text-ink-soft">
+                    <span className="font-medium text-ink-faint">Original LLM prediction: </span>
+                    <span className="font-serif">{rel.originalHeadEntity || rel.head_entity}</span>
+                    <span className="mx-1.5 font-mono text-[11px] text-ink-faint">
+                      ── {rel.originalRelationship || rel.relationship} →
+                    </span>
+                    <span className="font-serif">{rel.originalTailEntity || rel.tail_entity}</span>
+                  </p>
+                )}
 
                 {/* Evidence snippet from imported JSON (when present) */}
                 {rel.evidence && (

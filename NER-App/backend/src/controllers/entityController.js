@@ -742,9 +742,29 @@ exports.saveSegmentRelationships = async (req, res, next) => {
       const relationship = String(r.relationship || '').trim();
       if (!head_entity || !tail_entity || !relationship) continue;
 
-      const status = REL_VALIDATION_STATUSES.includes(r.validationStatus)
+      let status = REL_VALIDATION_STATUSES.includes(r.validationStatus)
         ? r.validationStatus
         : 'unreviewed';
+
+      const origRel = r.originalRelationship ? String(r.originalRelationship).trim() : undefined;
+      const origHead = r.originalHeadEntity ? String(r.originalHeadEntity).trim() : undefined;
+      const origHeadType = r.originalHeadEntityType ? String(r.originalHeadEntityType).trim() : undefined;
+      const origTail = r.originalTailEntity ? String(r.originalTailEntity).trim() : undefined;
+      const origTailType = r.originalTailEntityType ? String(r.originalTailEntityType).trim() : undefined;
+
+      // Never downgrade an edited LLM relationship back to 'confirmed' if the human
+      // swapped its direction or changed its relationship label.
+      const wasModified =
+        status !== 'added' &&
+        status !== 'rejected' &&
+        Boolean(
+          (origRel && origRel !== relationship) ||
+          (origHead && origHead !== head_entity) ||
+          (origTail && origTail !== tail_entity)
+        );
+      if (wasModified && status === 'confirmed') {
+        status = 'edited';
+      }
 
       const item = {
         head_entity,
@@ -761,13 +781,16 @@ exports.saveSegmentRelationships = async (req, res, next) => {
         expression_type: r.expression_type ? String(r.expression_type).trim() : undefined,
         extractable: r.extractable ? String(r.extractable).trim() : undefined,
         validationStatus: status,
-        originalRelationship: r.originalRelationship ? String(r.originalRelationship).trim() : undefined,
-        originalHeadEntity: r.originalHeadEntity ? String(r.originalHeadEntity).trim() : undefined,
-        originalHeadEntityType: r.originalHeadEntityType ? String(r.originalHeadEntityType).trim() : undefined,
-        originalTailEntity: r.originalTailEntity ? String(r.originalTailEntity).trim() : undefined,
-        originalTailEntityType: r.originalTailEntityType ? String(r.originalTailEntityType).trim() : undefined,
-        source: r.source === 'human' || r.source === 'manual' ? r.source : 'llm',
-        isManual: Boolean(r.isManual || status === 'edited' || status === 'added'),
+        originalRelationship: origRel,
+        originalHeadEntity: origHead,
+        originalHeadEntityType: origHeadType,
+        originalTailEntity: origTail,
+        originalTailEntityType: origTailType,
+        source:
+          status === 'edited' || status === 'added' || r.source === 'human' || r.source === 'manual'
+            ? 'human'
+            : 'llm',
+        isManual: Boolean(r.isManual || wasModified || status === 'edited' || status === 'added'),
       };
       if (r._id && mongoose.Types.ObjectId.isValid(r._id) && !String(r._id).startsWith('temp_')) {
         item._id = r._id;
