@@ -1,7 +1,10 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import { Loader2 } from 'lucide-react';
 import {
   reviewEntity,
   saveSegmentEntities,
+  saveSegmentRelationships,
+  getDocumentSegments,
   restoreDocument,
   resetSegment,
   predictSegments,
@@ -18,9 +21,12 @@ import { useAnnotation } from '../context/AnnotationContext.jsx';
 import { computeStatsLocal, sameSpans, stripTempId } from '../utils/annotationState.js';
 import { filterAttributesForEntity } from '../utils/entityAttributes.js';
 import { getTopWordsByLabel } from '../utils/textUtils.jsx';
+import { syncRelationshipsClient } from '../utils/relationshipSync.js';
 
 /** How far ahead of the annotator the model is kept. */
 const PREDICT_AHEAD = 10;
+/** How many passages per paginated segment fetch. */
+const SEGMENT_PAGE_SIZE = 20;
 
 const isMetaField = (e) => e?.field === 'metadata';
 const matchesEntity = (a, b) => {
@@ -71,6 +77,27 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
   const [message, setMessage] = useState('');
   const [focusedSpan, setFocusedSpan] = useState(null);
 
+  // Two-Step Guided Workflow per passage: Step 1 (Entities) -> Step 2 (Relationships)
+  const [workflowStep, setWorkflowStep] = useState('entities');
+  const [workingRelationships, _setWorkingRelationships] = useState([]);
+  const workingRelationshipsRef = useRef([]);
+  const setWorkingRelationships = useCallback((updater) => {
+    _setWorkingRelationships((prev) => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      workingRelationshipsRef.current = next;
+      return next;
+    });
+  }, []);
+  const [isRelDirty, setIsRelDirty] = useState(false);
+  const isRelDirtyRef = useRef(false);
+  const [isRelSaving, setIsRelSaving] = useState(false);
+  const [relMessage, setRelMessage] = useState('');
+  const [relError, setRelError] = useState('');
+
+  // Paginated segment fetching & background ingestion state
+  const [loadingPassage, setLoadingPassage] = useState(false);
+  const fetchingRangesRef = useRef(new Set());
+
   const annotation = useAnnotation();
 
   const docRef = useRef(doc);
@@ -111,10 +138,17 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
    * predicted, and the two workflows share only the layout.
    */
   const isValidation = doc.kind === 'validate';
+  const isCollectionBacked = doc.storageMode === 'collection';
 
   const passages = doc.segments || [];
-  const totalPassages = passages.length;
-  const passage = passages[passageIndex] || null;
+  const totalPassages = Math.max(doc.totalSegments || 0, passages.length);
+  const passage = useMemo(() => {
+    const direct = passages[passageIndex];
+    if (direct && Number(direct.index) === passageIndex) return direct;
+    return passages.find((s) => s && Number(s.index) === passageIndex) || direct || null;
+  }, [passages, passageIndex]);
+  const ingestionStatus = doc.ingestionStatus || 'complete';
+  const ingestedCount = doc.ingestedCount || totalPassages;
 
   useEffect(() => {
     if (passageIndex >= totalPassages && totalPassages > 0) setPassageIndex(totalPassages - 1);
@@ -130,6 +164,103 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     window.clearTimeout(messageTimerRef.current);
     messageTimerRef.current = window.setTimeout(() => setMessage(''), 2500);
   }, []);
+
+  /* -------------------- paginated segment fetching & polling ---------------- */
+
+  const mergeFetchedSegments = useCallback(
+    (fetched, meta = {}) => {
+      const base = docRef.current;
+      if (!base) return;
+      const total = Math.max(meta.totalSegments || 0, base.totalSegments || 0, (base.segments || []).length);
+      const nextSegments = new Array(total);
+      (base.segments || []).forEach((s, i) => {
+        if (!s) return;
+        const idx = s.index != null ? Number(s.index) : i;
+        nextSegments[idx] = s;
+      });
+      (fetched || []).forEach((s) => {
+        if (!s) return;
+        const idx = Number(s.index);
+        // Never overwrite the currently edited passage while dirty
+        if (idx === currentPassageIndexRef.current && (isDirtyRef.current || isRelDirtyRef.current)) {
+          return;
+        }
+        nextSegments[idx] = s;
+      });
+      applyDoc({
+        ...base,
+        segments: nextSegments,
+        totalSegments: total,
+        ingestionStatus: meta.ingestionStatus || base.ingestionStatus || 'complete',
+        ingestedCount: meta.ingestedCount ?? base.ingestedCount ?? total,
+        ingestionError: meta.ingestionError ?? base.ingestionError ?? null,
+        stats: meta.stats || base.stats,
+      });
+    },
+    [applyDoc]
+  );
+
+  const fetchSegmentWindow = useCallback(
+    async (fromIdx, limit = SEGMENT_PAGE_SIZE, { showSpinner = false } = {}) => {
+      const base = docRef.current;
+      if (!base || base.storageMode !== 'collection') return;
+      const start = Math.max(0, Number(fromIdx) || 0);
+      const key = `${base._id}:${start}:${limit}`;
+      if (fetchingRangesRef.current.has(key)) return;
+      fetchingRangesRef.current.add(key);
+      if (showSpinner) setLoadingPassage(true);
+      try {
+        const res = await getDocumentSegments(base._id, { from: start, limit });
+        mergeFetchedSegments(res.segments || [], res);
+      } catch (_) {
+        // Non-fatal prefetch error; user can retry by navigating
+      } finally {
+        fetchingRangesRef.current.delete(key);
+        if (showSpinner) setLoadingPassage(false);
+      }
+    },
+    [mergeFetchedSegments]
+  );
+
+  // Fetch the current passage (if missing) and prefetch the next window
+  useEffect(() => {
+    if (!isCollectionBacked || totalPassages === 0) return;
+    const base = docRef.current;
+    const segs = base?.segments || [];
+    const curLoaded = Boolean(segs[passageIndex]);
+    if (!curLoaded) {
+      fetchSegmentWindow(passageIndex, SEGMENT_PAGE_SIZE, { showSpinner: true });
+      return;
+    }
+    // Prefetch next window when within 5 passages of an unloaded boundary
+    const lookAheadEnd = Math.min(totalPassages, passageIndex + SEGMENT_PAGE_SIZE);
+    for (let i = passageIndex + 1; i < lookAheadEnd; i++) {
+      if (!segs[i]) {
+        fetchSegmentWindow(i, SEGMENT_PAGE_SIZE);
+        break;
+      }
+    }
+  }, [isCollectionBacked, passageIndex, totalPassages, fetchSegmentWindow]);
+
+  // Poll background ingestion progress until complete
+  useEffect(() => {
+    if (!isCollectionBacked || ingestionStatus !== 'ingesting') return undefined;
+    const timer = window.setInterval(() => {
+      fetchSegmentWindow(currentPassageIndexRef.current, SEGMENT_PAGE_SIZE);
+    }, 1500);
+    return () => window.clearInterval(timer);
+  }, [isCollectionBacked, ingestionStatus, fetchSegmentWindow]);
+
+  // In Overview mode on collection-backed docs, lazily load remaining passages
+  useEffect(() => {
+    if (!isCollectionBacked || viewMode !== 'overview' || totalPassages === 0) return;
+    const segs = docRef.current?.segments || [];
+    for (let i = 0; i < totalPassages; i += 100) {
+      if (!segs[i]) {
+        fetchSegmentWindow(i, 100);
+      }
+    }
+  }, [isCollectionBacked, viewMode, totalPassages, fetchSegmentWindow]);
 
   // Sentence offsets depend only on the text, so each passage is split once.
   const sentencesFor = useCallback((text) => {
@@ -252,19 +383,50 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     setFocusedSpan(null);
     annotation?.clearSelection?.();
     annotation?.setActiveEditingEntity?.(null);
+
+    // Always start each passage on Step 1 (Entities) and sync its relationships
+    setWorkflowStep('entities');
+    const incomingRels = currentPassage?.relationships || currentPassage?.sourceRecord?.relationships || [];
+    const syncedRels = syncRelationshipsClient(incomingRels, incoming);
+    setWorkingRelationships(syncedRels);
+    isRelDirtyRef.current = false;
+    setIsRelDirty(false);
+    setRelMessage('');
+    setRelError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [passageIndex, doc._id]);
 
+  // Hydrate when a lazily-fetched passage arrives for the currently selected index
   useEffect(() => {
+    if (!passage) return;
     if (!isDirtyRef.current && !isSavingRef.current) {
-      const currentSegments = docRef.current?.segments || passages;
-      const currentPassage = currentSegments[passageIndex] || passage;
-      const incoming = currentPassage?.entities || [];
+      const incoming = passage.entities || [];
       setWorking(incoming);
       workingRef.current = incoming;
     }
+    if (!isRelDirtyRef.current && !isRelSaving) {
+      const incomingRels = passage.relationships || passage.sourceRecord?.relationships || [];
+      setWorkingRelationships(syncRelationshipsClient(incomingRels, passage.entities || []));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [passage?.entities]);
+  }, [passage?.entities, passage?.relationships, Boolean(passage)]);
+
+  // Live entity-to-relationship sync whenever entities change in Step 1
+  const syncedRelationships = useMemo(
+    () => syncRelationshipsClient(workingRelationships, working),
+    [workingRelationships, working]
+  );
+
+  const handleChangeRelationships = useCallback(
+    (nextRels) => {
+      setWorkingRelationships(nextRels);
+      isRelDirtyRef.current = true;
+      setIsRelDirty(true);
+      setRelMessage('');
+      setRelError('');
+    },
+    [setWorkingRelationships]
+  );
 
   const addEntity = useCallback(
     (newEnt) => {
@@ -969,9 +1131,11 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       );
       const base = docRef.current;
       const segments = (base.segments || []).map((seg) =>
-        Number(seg.index) === Number(segIndex) ? { ...seg, entities: sorted, nerStatus: 'done' } : seg
+        seg && Number(seg.index) === Number(segIndex)
+          ? { ...seg, entities: sorted, nerStatus: 'done' }
+          : seg
       );
-      applyDoc({ ...base, segments, stats: computeStatsLocal(segments) });
+      applyDoc({ ...base, segments, stats: computeStatsLocal(segments.filter(Boolean)) });
 
       const docId = base._id;
       const payload = sorted.map(stripTempId);
@@ -1014,7 +1178,16 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
             (a, b) => a.start - b.start || b.end - a.end || String(a.label || '').localeCompare(String(b.label || ''))
           );
           const segments2 = (now.segments || []).map((s) =>
-            Number(s.index) === Number(segIndex) ? { ...s, entities: stored, nerStatus: 'done' } : s
+            s && Number(s.index) === Number(segIndex)
+              ? {
+                  ...s,
+                  entities: stored,
+                  ...(Array.isArray(res?.savedRelationships)
+                    ? { relationships: res.savedRelationships }
+                    : {}),
+                  nerStatus: 'done',
+                }
+              : s
           );
           applyDoc({ ...now, segments: segments2, stats: res.stats || now.stats });
           const activePassage = now.segments?.[currentPassageIndexRef.current];
@@ -1024,6 +1197,9 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
           if (isStillActive && noNewEditsSinceSave) {
             setWorking(stored);
             workingRef.current = stored;
+            if (Array.isArray(res?.savedRelationships) && !isRelDirtyRef.current) {
+              setWorkingRelationships(res.savedRelationships);
+            }
           }
         }
         if (note && noNewEditsSinceSave) flash(note);
@@ -1072,6 +1248,49 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
    * export reads the document back from the server, so a span someone has just
    * marked cannot be missing from the file they are handed.
    */
+  const handleSaveRelationships = useCallback(
+    async ({ advanceNext = false } = {}) => {
+      if (isRelSaving || !passage) return false;
+      const segIdx = passage.index != null ? passage.index : passageIndex;
+      const payload = syncRelationshipsClient(workingRelationshipsRef.current, workingRef.current);
+      setIsRelSaving(true);
+      setRelError('');
+      try {
+        let res;
+        try {
+          res = await saveSegmentRelationships(docRef.current._id, segIdx, payload);
+        } catch (e) {
+          if (isNotFoundError(e)) {
+            await restoreDocument(docRef.current);
+            res = await saveSegmentRelationships(docRef.current._id, segIdx, payload);
+          } else {
+            throw e;
+          }
+        }
+        const stored = Array.isArray(res?.savedRelationships) ? res.savedRelationships : payload;
+        const now = docRef.current;
+        const nextSegs = (now.segments || []).map((s) =>
+          s && Number(s.index) === Number(segIdx) ? { ...s, relationships: stored } : s
+        );
+        applyDoc({ ...now, segments: nextSegs });
+        setWorkingRelationships(stored);
+        isRelDirtyRef.current = false;
+        setIsRelDirty(false);
+        setRelMessage('Relationships saved to database');
+        if (advanceNext && passageIndex < totalPassages - 1) {
+          await goToRef.current(passageIndex + 1, { force: true });
+        }
+        return true;
+      } catch (err) {
+        setRelError(`Could not save relationships: ${err.message}`);
+        return false;
+      } finally {
+        setIsRelSaving(false);
+      }
+    },
+    [applyDoc, isRelSaving, passage, passageIndex, setWorkingRelationships, totalPassages]
+  );
+
   const flushPending = useCallback(async () => {
     if (isDirtyRef.current) {
       const currentSegments = docRef.current?.segments || passages;
@@ -1079,8 +1298,11 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       const segIdx = currentPassage?.index != null ? currentPassage.index : passageIndex;
       await persist(segIdx, workingRef.current, null);
     }
+    if (isRelDirtyRef.current && passage) {
+      await handleSaveRelationships({ advanceNext: false });
+    }
     await queueRef.current;
-  }, [passage, passageIndex, passages, persist]);
+  }, [handleSaveRelationships, passage, passageIndex, passages, persist]);
 
   useEffect(() => {
     annotation?.registerFlush?.(flushPending);
@@ -1139,7 +1361,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     const segIndex = passage.index != null ? passage.index : passageIndex;
     const base = docRef.current;
     const segments = (base.segments || []).map((seg) =>
-      seg.index === segIndex ? { ...seg, nothingToValidate: true } : seg
+      seg && seg.index === segIndex ? { ...seg, nothingToValidate: true } : seg
     );
     applyDoc({ ...base, segments });
 
@@ -1246,6 +1468,11 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
       if (editVersionRef.current === versionAtStart) {
         setDirtyState(false);
       }
+      // Option B: Two-Step Guided Workflow — automatically move to Step 2 (Relationships)
+      // after approving & saving Step 1 (Entities) when this passage has relationships.
+      if (workingRelationshipsRef.current.length > 0 && workflowStep === 'entities') {
+        setWorkflowStep('relationships');
+      }
       return true;
     } catch (err) {
       window.clearTimeout(messageTimerRef.current);
@@ -1266,6 +1493,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     persist,
     setDirtyState,
     setWorking,
+    workflowStep,
   ]);
 
   const handleSave = handleApproveAndSaveAll;
@@ -1391,6 +1619,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     let awaitingModel = 0;
 
     (doc.segments || []).forEach((seg) => {
+      if (!seg) return;
       if (seg.nerStatus === 'pending') awaitingModel += 1;
 
       if (doc.kind === 'validate') {
@@ -1545,6 +1774,8 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
                     currentPassageNumber={passageIndex + 1}
                     reviewedPassages={docTotals.reviewedPassages}
                     awaitingModel={docTotals.awaitingModel}
+                    ingestionStatus={ingestionStatus}
+                    ingestedCount={ingestedCount}
                     activeFilter={filter}
                     onFilterChange={setFilter}
                     onUploadClick={onOpenUpload}
@@ -1581,6 +1812,15 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
                   onRetryPredict={() => requestWindow(passageIndex, { force: true })}
                   onDeleteEntity={deleteEntity}
                   focusedSpan={focusedSpan}
+                  workflowStep={workflowStep}
+                  onChangeWorkflowStep={setWorkflowStep}
+                  relationships={syncedRelationships}
+                  onChangeRelationships={handleChangeRelationships}
+                  onSaveRelationships={handleSaveRelationships}
+                  isRelDirty={isRelDirty}
+                  isRelSaving={isRelSaving}
+                  relMessage={relMessage}
+                  relError={relError}
                 />
               </main>
 
@@ -1604,6 +1844,15 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
                   workingEntities={working}
                 />
               </aside>
+            </div>
+          ) : totalPassages > 0 && !passage ? (
+            <div className="flex items-center justify-center gap-2.5 rounded-md border border-rule bg-sheet px-5 py-12 text-[13px] text-ink-soft">
+              <Loader2 className="h-4 w-4 animate-spin text-ink-faint" />
+              <span>
+                {loadingPassage || ingestionStatus === 'ingesting'
+                  ? `Loading passage ${(passageIndex + 1).toLocaleString()} of ${totalPassages.toLocaleString()}...`
+                  : `Fetching passage ${(passageIndex + 1).toLocaleString()}...`}
+              </span>
             </div>
           ) : (
             <p className="rounded-md border border-rule bg-sheet px-5 py-10 text-center text-[13px] text-ink-faint">
@@ -1629,7 +1878,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
               </button>
             </div>
 
-            {passages.map((seg) => (
+            {passages.filter(Boolean).map((seg) => (
               <SegmentCard key={seg.index} seg={seg} filter={filter} onAction={act} />
             ))}
           </div>

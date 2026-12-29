@@ -20,6 +20,8 @@ export default function LeftAnnotationSidebar({
   currentPassageNumber = 0,
   reviewedPassages = 0,
   awaitingModel = 0,
+  ingestionStatus = 'complete',
+  ingestedCount = 0,
   activeFilter = 'all',
   onFilterChange = () => {},
   onUploadClick = () => {},
@@ -58,6 +60,24 @@ export default function LeftAnnotationSidebar({
       {awaitingModel > 0 && (
         <p className="mt-0.5 text-[11.5px] text-ink-faint">
           {awaitingModel.toLocaleString()} not read by the model yet
+        </p>
+      )}
+      {ingestionStatus === 'ingesting' && totalPassages > 0 && (
+        <p
+          data-testid="ingestion-progress"
+          className="mt-1.5 flex items-center gap-1.5 rounded border border-rule bg-paper px-2 py-1 font-mono text-[11px] tabular-nums text-ink-soft"
+        >
+          <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-machine" />
+          <span>
+            Importing {Math.min(ingestedCount, totalPassages).toLocaleString()} /{' '}
+            {totalPassages.toLocaleString()}
+          </span>
+        </p>
+      )}
+      {ingestionStatus === 'failed' && (
+        <p className="mt-1.5 rounded border border-hand/30 bg-hand/5 px-2 py-1 text-[11px] text-hand">
+          Background import stopped at {ingestedCount.toLocaleString()} /{' '}
+          {totalPassages.toLocaleString()}.
         </p>
       )}
 

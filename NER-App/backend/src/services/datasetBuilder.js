@@ -890,9 +890,66 @@ function buildValidatedRecords(documents) {
         });
       const metadataOverlap = annotateOverlapMetadata(metadataEntitiesRaw);
 
+      const segRels = Array.isArray(seg.relationships) ? seg.relationships : [];
+      const hasAnyRelDecisionOrSync = segRels.some(
+        (r) =>
+          (r.validationStatus && r.validationStatus !== 'unreviewed') ||
+          (r.entitySyncStatus && r.entitySyncStatus !== 'ok')
+      );
+      let exportedRelationships;
+      let relSummary;
+      if (segRels.length > 0 && hasAnyRelDecisionOrSync) {
+        const relCounts = { confirmed: 0, rejected: 0, edited: 0, added: 0, unreviewed: 0 };
+        exportedRelationships = segRels.map((r) => {
+          const st = r.validationStatus || 'unreviewed';
+          if (relCounts[st] !== undefined) relCounts[st] += 1;
+          else relCounts.unreviewed += 1;
+
+          const baseRel = {
+            head_entity: r.head_entity,
+            head_entity_type: r.head_entity_type,
+            relationship: r.relationship,
+            tail_entity_type: r.tail_entity_type,
+            tail_entity: r.tail_entity,
+            ...(r.entitySyncStatus && r.entitySyncStatus !== 'ok'
+              ? { entity_sync_status: r.entitySyncStatus }
+              : {}),
+          };
+
+          if (st === 'unreviewed') return baseRel;
+          return {
+            ...baseRel,
+            validation: {
+              status: st,
+              ...(st === 'edited' && r.originalRelationship
+                ? { original_relationship: r.originalRelationship }
+                : {}),
+              ...(r.originalHeadEntity && r.originalHeadEntity !== r.head_entity
+                ? { original_head_entity: r.originalHeadEntity }
+                : {}),
+              ...(r.originalHeadEntityType && r.originalHeadEntityType !== r.head_entity_type
+                ? { original_head_entity_type: r.originalHeadEntityType }
+                : {}),
+              ...(r.originalTailEntity && r.originalTailEntity !== r.tail_entity
+                ? { original_tail_entity: r.originalTailEntity }
+                : {}),
+              ...(r.originalTailEntityType && r.originalTailEntityType !== r.tail_entity_type
+                ? { original_tail_entity_type: r.originalTailEntityType }
+                : {}),
+            },
+          };
+        });
+        relSummary = {
+          relationships: exportedRelationships.length,
+          ...relCounts,
+          complete: relCounts.unreviewed === 0,
+        };
+      }
+
       records.push({
         ...source,
         entities,
+        ...(exportedRelationships ? { relationships: exportedRelationships } : {}),
         ...(metadataOverlap.entities.length > 0 ? { metadata_entities: metadataOverlap.entities } : {}),
         validation_summary: {
           entities: entities.length,
@@ -906,6 +963,7 @@ function buildValidatedRecords(documents) {
           complete,
           ...(hasEntities ? {} : { nothing_to_validate: seg.nothingToValidate === true }),
         },
+        ...(relSummary ? { relationship_validation_summary: relSummary } : {}),
       });
     });
   });

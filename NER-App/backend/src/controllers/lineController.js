@@ -7,6 +7,12 @@ const mongoose = require('mongoose');
 const Document = require('../models/Document');
 const { computeStats } = require('../services/nerService');
 const { cancelExportCleanup } = require('../services/exportCleanup');
+const {
+  isCollectionBacked,
+  getSegment,
+  saveSingleSegment,
+  recomputeDocumentStats,
+} = require('../services/segmentStore');
 
 function clearExportSchedule(doc) {
   if (!doc) return;
@@ -45,7 +51,7 @@ exports.saveLineEntities = async (req, res, next) => {
 
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Document not found' });
-    const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
+    const seg = await getSegment(doc, segmentIndex);
     if (!seg) return res.status(404).json({ error: 'Segment not found' });
 
     const sStart = Number(sentenceStart);
@@ -90,12 +96,17 @@ exports.saveLineEntities = async (req, res, next) => {
     seg.nerStatus = 'done';
 
     // Recompute document statistics
-    doc.stats = computeStats(
-      doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
-    );
-
     clearExportSchedule(doc);
-    await doc.save();
+    await saveSingleSegment(doc, seg);
+    if (isCollectionBacked(doc)) {
+      doc.stats = await recomputeDocumentStats(doc);
+      await Document.updateOne({ _id: doc._id }, { $set: { stats: doc.stats } });
+    } else {
+      doc.stats = computeStats(
+        doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
+      );
+      await doc.save();
+    }
 
     res.json({
       ok: true,
@@ -133,7 +144,7 @@ exports.resetLine = async (req, res, next) => {
 
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Document not found' });
-    const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
+    const seg = await getSegment(doc, segmentIndex);
     if (!seg) return res.status(404).json({ error: 'Segment not found' });
 
     const sStart = Number(sentenceStart);
@@ -166,12 +177,17 @@ exports.resetLine = async (req, res, next) => {
       (a, b) => a.start - b.start || a.end - b.end
     );
 
-    doc.stats = computeStats(
-      doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
-    );
-
     clearExportSchedule(doc);
-    await doc.save();
+    await saveSingleSegment(doc, seg);
+    if (isCollectionBacked(doc)) {
+      doc.stats = await recomputeDocumentStats(doc);
+      await Document.updateOne({ _id: doc._id }, { $set: { stats: doc.stats } });
+    } else {
+      doc.stats = computeStats(
+        doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
+      );
+      await doc.save();
+    }
 
     res.json({
       ok: true,
@@ -200,7 +216,7 @@ exports.acknowledgeEmptyPassage = async (req, res, next) => {
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Document not found' });
 
-    const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
+    const seg = await getSegment(doc, segmentIndex);
     if (!seg) return res.status(404).json({ error: 'Segment not found' });
 
     if ((seg.entities || []).length > 0) {
@@ -211,7 +227,7 @@ exports.acknowledgeEmptyPassage = async (req, res, next) => {
 
     seg.nothingToValidate = acknowledged;
     clearExportSchedule(doc);
-    await doc.save();
+    await saveSingleSegment(doc, seg);
 
     res.json({ ok: true, segIndex: seg.index, nothingToValidate: seg.nothingToValidate });
   } catch (err) {

@@ -18,7 +18,9 @@
  *   EXPORT_CLEANUP_DELAY_MS      (optional millisecond override, useful in tests)
  */
 
+const mongoose = require('mongoose');
 const Document = require('../models/Document');
+const SegmentDoc = require('../models/SegmentDoc');
 
 const DEFAULT_DELAY_MINUTES = 5;
 const pendingTimers = new Map();
@@ -78,6 +80,12 @@ async function scheduleExportCleanup(docIds, { delayMs: explicitDelayMs } = {}) 
       { _id: { $in: ids } },
       { $set: { exportedAt: now, expireAt } }
     );
+    if (mongoose.connection && mongoose.connection.readyState === 1) {
+      await SegmentDoc.updateMany(
+        { documentId: { $in: ids } },
+        { $set: { expireAt } }
+      );
+    }
   } catch (err) {
     console.error('Failed to mark exported documents for TTL cleanup:', err.message);
     return { scheduled: false, delayMs, expireAt: null, error: err };
@@ -96,6 +104,9 @@ async function scheduleExportCleanup(docIds, { delayMs: explicitDelayMs } = {}) 
           expireAt: { $ne: null, $lte: new Date() },
         });
         if (result && result.deletedCount > 0) {
+          if (mongoose.connection && mongoose.connection.readyState === 1) {
+            await SegmentDoc.deleteMany({ documentId: id }).catch(() => {});
+          }
           console.log(`Auto-deleted exported document ${key} after grace period`);
         }
       } catch (err) {

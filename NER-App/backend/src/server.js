@@ -7,9 +7,13 @@ if (process.env.DNS_SERVERS) {
 
 const express = require('express');
 const cors = require('cors');
+const compression = require('compression');
 const connectDB = require('./config/db');
 
 const app = express();
+
+// Compress JSON & JSONL responses (shrinks large payloads by ~80-90%)
+app.use(compression());
 
 // Trust reverse proxies (Railway, Cloudflare, etc.)
 app.set('trust proxy', 1);

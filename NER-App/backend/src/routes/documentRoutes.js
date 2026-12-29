@@ -25,12 +25,14 @@ router.get('/dataset', exportController.datasetExport);
 router.get('/training-data', exportController.trainingData);
 
 router.get('/:id', documentController.get);
+router.get('/:id/segments', documentController.getSegments);
 router.delete('/:id', documentController.remove);
 
 // Entity review & segment-level annotation routes
 router.patch('/:id/segments/:segmentIndex/entities/:entityId', entityController.reviewEntity);
 router.post('/:id/segments/:segmentIndex/entities', entityController.addEntity);
 router.put('/:id/segments/:segmentIndex/entities', entityController.saveSegmentEntities);
+router.put('/:id/segments/:segmentIndex/relationships', entityController.saveSegmentRelationships);
 router.post('/:id/segments/:segmentIndex/reset', entityController.resetSegment);
 
 // On-demand inference for a window of passages

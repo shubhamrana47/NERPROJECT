@@ -4,6 +4,7 @@
  */
 
 const Document = require('../models/Document');
+const { hydrateDocumentForExport } = require('../services/segmentStore');
 const {
   getExportCleanupDelayMs,
   scheduleExportCleanup,
@@ -50,8 +51,9 @@ async function armExportCleanup(req, res, docs) {
 // Export in standard Label Studio tasks + annotations JSON format
 exports.labelStudioExport = async (req, res, next) => {
   try {
-    const doc = await Document.findById(req.params.id);
-    if (!doc) return res.status(404).json({ error: 'Not found' });
+    const rawDoc = await Document.findById(req.params.id);
+    if (!rawDoc) return res.status(404).json({ error: 'Not found' });
+    const doc = await hydrateDocumentForExport(rawDoc);
 
     const tasks = doc.segments.map((s, idx) => {
       const active = s.entities.filter((e) => e.status !== 'deleted');
@@ -127,7 +129,8 @@ exports.labelStudioExport = async (req, res, next) => {
 exports.trainingData = async (req, res, next) => {
   try {
     const filter = req.params.id ? { _id: req.params.id } : {};
-    const docs = await Document.find(filter);
+    const rawDocs = await Document.find(filter);
+    const docs = await Promise.all(rawDocs.map(hydrateDocumentForExport));
     const format = req.query.format;
     const asJsonl = req.query.as === 'jsonl' || req.query.format === 'jsonl' || req.query.jsonl === 'true';
     const isDownload = req.query.download !== 'false';
@@ -253,10 +256,11 @@ exports.trainingData = async (req, res, next) => {
 exports.datasetExport = async (req, res, next) => {
   try {
     const filter = req.params.id ? { _id: req.params.id } : {};
-    const docs = await Document.find(filter);
-    if (req.params.id && docs.length === 0) {
+    const rawDocs = await Document.find(filter);
+    if (req.params.id && rawDocs.length === 0) {
       return res.status(404).json({ error: 'Not found' });
     }
+    const docs = await Promise.all(rawDocs.map(hydrateDocumentForExport));
 
     const format = String(req.query.format || 'annotated').toLowerCase();
     const isTruthy = (v) => v === '1' || v === 'true';

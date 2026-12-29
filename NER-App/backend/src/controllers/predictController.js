@@ -8,13 +8,21 @@
  */
 
 const Document = require('../models/Document');
+const SegmentDoc = require('../models/SegmentDoc');
 const { runNER, routeEntity, computeStats, isAiEnabled } = require('../services/nerService');
+const {
+  isCollectionBacked,
+  getSegmentsByIndexes,
+  recomputeDocumentStats,
+} = require('../services/segmentStore');
 
 // A window is a handful of passages; this only bounds a careless caller.
 const MAX_PER_REQUEST = 25;
 
 function resolveIndexes(body, doc) {
-  const total = doc.segments.length;
+  const total = isCollectionBacked(doc)
+    ? (doc.totalSegments || 0)
+    : (doc.segments || []).length;
 
   if (Array.isArray(body.indexes)) {
     const unique = new Set(
@@ -30,8 +38,12 @@ function resolveIndexes(body, doc) {
   return indexes;
 }
 
-const countPending = (doc) =>
-  doc.segments.filter((s) => s.nerStatus === 'pending').length;
+const countPending = async (doc) => {
+  if (isCollectionBacked(doc)) {
+    return SegmentDoc.countDocuments({ documentId: doc._id, nerStatus: 'pending' });
+  }
+  return (doc.segments || []).filter((s) => s.nerStatus === 'pending').length;
+};
 
 // POST /api/documents/:id/predict   { indexes: [...] } or { from, count }
 exports.predictSegments = async (req, res, next) => {
@@ -55,9 +67,7 @@ exports.predictSegments = async (req, res, next) => {
     }
 
     const wanted = resolveIndexes(req.body || {}, doc);
-    const candidates = wanted
-      .map((i) => doc.segments.find((s) => s.index === i))
-      .filter(Boolean);
+    const candidates = await getSegmentsByIndexes(doc, wanted);
 
     /*
      * A passage that already holds spans has been read, whatever its status
@@ -66,10 +76,12 @@ exports.predictSegments = async (req, res, next) => {
      * annotations that are already there; mark them done instead.
      */
     let adopted = 0;
+    const adoptedSegs = [];
     candidates.forEach((seg) => {
       if ((seg.entities || []).length > 0 && seg.nerStatus !== 'done') {
         seg.nerStatus = 'done';
         adopted += 1;
+        adoptedSegs.push(seg);
       }
     });
 
@@ -83,13 +95,19 @@ exports.predictSegments = async (req, res, next) => {
 
     if (targets.length === 0) {
       // Nothing to run. Persist any status corrected above and say so plainly.
-      if (adopted > 0) await doc.save();
+      if (adopted > 0) {
+        if (isCollectionBacked(doc)) {
+          await Promise.all(adoptedSegs.map((s) => s.save()));
+        } else {
+          await doc.save();
+        }
+      }
       return res.json({
         ok: true,
         predicted: [],
         adopted,
         stats: doc.stats,
-        pending: countPending(doc),
+        pending: await countPending(doc),
       });
     }
 
@@ -99,12 +117,16 @@ exports.predictSegments = async (req, res, next) => {
       targets.forEach((seg) => {
         seg.nerStatus = 'skipped';
       });
-      await doc.save();
+      if (isCollectionBacked(doc)) {
+        await Promise.all(targets.map((s) => s.save()));
+      } else {
+        await doc.save();
+      }
       return res.json({
         ok: true,
         predicted: targets.map((seg) => ({ index: seg.index, nerStatus: 'skipped', entities: [] })),
         stats: doc.stats,
-        pending: countPending(doc),
+        pending: await countPending(doc),
       });
     }
 
@@ -115,20 +137,58 @@ exports.predictSegments = async (req, res, next) => {
       results = await runNER(targets.map((seg) => ({ index: seg.index, text: seg.text })));
     } catch (err) {
       // Mark the window so the client can offer a retry rather than spinning.
-      const freshDoc = (await Document.findById(req.params.id)) || doc;
-      targets.forEach((targetSeg) => {
-        const seg = freshDoc.segments.find((s) => s.index === targetSeg.index);
-        if (seg) seg.nerStatus = 'error';
-      });
-      await freshDoc.save();
+      if (isCollectionBacked(doc)) {
+        await SegmentDoc.updateMany(
+          { documentId: doc._id, index: { $in: targets.map((s) => s.index) } },
+          { $set: { nerStatus: 'error' } }
+        );
+      } else {
+        const freshDoc = (await Document.findById(req.params.id)) || doc;
+        targets.forEach((targetSeg) => {
+          const seg = freshDoc.segments.find((s) => s.index === targetSeg.index);
+          if (seg) seg.nerStatus = 'error';
+        });
+        await freshDoc.save();
+      }
       return res.status(502).json({
         error: `The model service did not answer: ${err.message}`,
         predicted: targets.map((seg) => ({ index: seg.index, nerStatus: 'error', entities: [] })),
-        pending: countPending(freshDoc),
+        pending: await countPending(doc),
       });
     }
 
     const byIndex = Object.fromEntries(results.map((r) => [r.id, r.entities]));
+
+    if (isCollectionBacked(doc)) {
+      const freshSegs = await getSegmentsByIndexes(doc, targets.map((t) => t.index));
+      const savedSegs = [];
+      for (const seg of freshSegs) {
+        const touchedByHand = (seg.entities || []).some(
+          (e) => e.source === 'human' || e.status === 'approved' || e.status === 'edited' || e.isManual
+        );
+        if (!touchedByHand && (seg.entities || []).length === 0 && seg.nerStatus !== 'done') {
+          const routed = (byIndex[seg.index] || []).map((e) => routeEntity(e, threshold));
+          seg.entities = routed;
+          seg.originalEntities = JSON.parse(JSON.stringify(routed));
+        }
+        seg.nerStatus = 'done';
+        await seg.save();
+        savedSegs.push(seg);
+      }
+      const stats = await recomputeDocumentStats(doc);
+      await Document.updateOne({ _id: doc._id }, { $set: { stats } });
+      return res.json({
+        ok: true,
+        predicted: savedSegs.map((seg) => ({
+          index: seg.index,
+          nerStatus: seg.nerStatus,
+          entities: seg.entities,
+          originalEntities: seg.originalEntities,
+        })),
+        stats,
+        pending: await countPending(doc),
+      });
+    }
 
     // Re-fetch the fresh document to avoid overwriting concurrent edits on other segments
     const freshDoc = (await Document.findById(req.params.id)) || doc;
@@ -167,7 +227,7 @@ exports.predictSegments = async (req, res, next) => {
         };
       }),
       stats: freshDoc.stats,
-      pending: countPending(freshDoc),
+      pending: await countPending(freshDoc),
     });
   } catch (err) {
     next(err);

@@ -2,6 +2,16 @@ const mongoose = require('mongoose');
 const Document = require('../models/Document');
 const { computeStats } = require('../services/nerService');
 const { cancelExportCleanup } = require('../services/exportCleanup');
+const {
+  REL_VALIDATION_STATUSES,
+  syncRelationshipsWithEntities,
+} = require('../services/relationshipSync');
+const {
+  isCollectionBacked,
+  getSegment,
+  saveSingleSegment,
+  recomputeDocumentStats,
+} = require('../services/segmentStore');
 
 /** If a user keeps editing a previously exported document, cancel its scheduled Atlas deletion. */
 function clearExportSchedule(doc) {
@@ -108,7 +118,7 @@ exports.reviewEntity = async (req, res, next) => {
     const { action, label, subtype, attributes, text, start, end } = req.body;
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Not found' });
-    const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
+    const seg = await getSegment(doc, segmentIndex);
     const ent = seg && seg.entities.id(entityId);
     if (!ent) return res.status(404).json({ error: 'Entity not found' });
 
@@ -178,13 +188,28 @@ exports.reviewEntity = async (req, res, next) => {
     }
     ent.source = 'human';
 
-    doc.stats = computeStats(
-      doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
-    );
+    if (Array.isArray(seg.relationships) && seg.relationships.length > 0) {
+      seg.relationships = syncRelationshipsWithEntities(seg.relationships, seg.entities);
+    }
+
     clearExportSchedule(doc);
-    await doc.save();
+    if (isCollectionBacked(doc)) {
+      await saveSingleSegment(doc, seg);
+      doc.stats = await recomputeDocumentStats(doc);
+      await Document.updateOne({ _id: doc._id }, { $set: { stats: doc.stats } });
+    } else {
+      doc.stats = computeStats(
+        doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
+      );
+      await doc.save();
+    }
     if (isLean(req)) {
-      return res.json({ ok: true, stats: doc.stats, savedEntities: seg.entities });
+      return res.json({
+        ok: true,
+        stats: doc.stats,
+        savedEntities: seg.entities,
+        savedRelationships: seg.relationships || [],
+      });
     }
     res.json(doc);
   } catch (err) {
@@ -202,7 +227,7 @@ exports.addEntity = async (req, res, next) => {
     }
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Not found' });
-    const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
+    const seg = await getSegment(doc, segmentIndex);
     if (!seg) return res.status(404).json({ error: 'Segment not found' });
 
     seg.entities.push({
@@ -218,10 +243,16 @@ exports.addEntity = async (req, res, next) => {
       sources: ['manual'],
     });
 
+    clearExportSchedule(doc);
+    if (isCollectionBacked(doc)) {
+      await saveSingleSegment(doc, seg);
+      doc.stats = await recomputeDocumentStats(doc);
+      await Document.updateOne({ _id: doc._id }, { $set: { stats: doc.stats } });
+      return res.status(201).json({ ok: true, stats: doc.stats, savedEntities: seg.entities });
+    }
     doc.stats = computeStats(
       doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
     );
-    clearExportSchedule(doc);
     await doc.save();
     res.status(201).json(doc);
   } catch (err) {
@@ -238,7 +269,7 @@ exports.saveSegmentEntities = async (req, res, next) => {
     }
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Not found' });
-    const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
+    const seg = await getSegment(doc, segmentIndex);
     if (!seg) return res.status(404).json({ error: 'Segment not found' });
 
     const isValidation = doc.kind === 'validate';
@@ -657,11 +688,22 @@ exports.saveSegmentEntities = async (req, res, next) => {
     // makes that claim stale, so it is withdrawn rather than left behind.
     if (seg.nothingToValidate && seg.entities.length > 0) seg.nothingToValidate = false;
 
-    doc.stats = computeStats(
-      doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
-    );
+    // Sync any relationships on this passage with the updated/rejected/relabelled entities
+    if (Array.isArray(seg.relationships) && seg.relationships.length > 0) {
+      seg.relationships = syncRelationshipsWithEntities(seg.relationships, seg.entities);
+    }
+
     clearExportSchedule(doc);
-    await doc.save();
+    if (isCollectionBacked(doc)) {
+      await saveSingleSegment(doc, seg);
+      doc.stats = await recomputeDocumentStats(doc);
+      await Document.updateOne({ _id: doc._id }, { $set: { stats: doc.stats } });
+    } else {
+      doc.stats = computeStats(
+        doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
+      );
+      await doc.save();
+    }
     if (isLean(req)) {
       return res.json({
         ok: true,
@@ -670,6 +712,7 @@ exports.saveSegmentEntities = async (req, res, next) => {
         refused,
         // The segment's stored spans, so the client can pick up real ids.
         savedEntities: seg.entities,
+        savedRelationships: seg.relationships || [],
       });
     }
     res.json(doc);
@@ -679,12 +722,75 @@ exports.saveSegmentEntities = async (req, res, next) => {
 };
 
 
+exports.saveSegmentRelationships = async (req, res, next) => {
+  try {
+    const { id, segmentIndex } = req.params;
+    const { relationships } = req.body || {};
+    if (!Array.isArray(relationships)) {
+      return res.status(400).json({ error: 'relationships array is required' });
+    }
+    const doc = await Document.findById(id);
+    if (!doc) return res.status(404).json({ error: 'Not found' });
+    const seg = await getSegment(doc, segmentIndex);
+    if (!seg) return res.status(404).json({ error: 'Segment not found' });
+
+    const sanitized = [];
+    for (const r of relationships) {
+      if (!r || typeof r !== 'object') continue;
+      const head_entity = String(r.head_entity || '').trim();
+      const tail_entity = String(r.tail_entity || '').trim();
+      const relationship = String(r.relationship || '').trim();
+      if (!head_entity || !tail_entity || !relationship) continue;
+
+      const status = REL_VALIDATION_STATUSES.includes(r.validationStatus)
+        ? r.validationStatus
+        : 'unreviewed';
+
+      const item = {
+        head_entity,
+        head_entity_type: String(r.head_entity_type || '').trim(),
+        head_start: Number.isFinite(Number(r.head_start)) ? Number(r.head_start) : undefined,
+        head_end: Number.isFinite(Number(r.head_end)) ? Number(r.head_end) : undefined,
+        relationship,
+        tail_entity,
+        tail_entity_type: String(r.tail_entity_type || '').trim(),
+        tail_start: Number.isFinite(Number(r.tail_start)) ? Number(r.tail_start) : undefined,
+        tail_end: Number.isFinite(Number(r.tail_end)) ? Number(r.tail_end) : undefined,
+        validationStatus: status,
+        originalRelationship: r.originalRelationship ? String(r.originalRelationship).trim() : undefined,
+        originalHeadEntity: r.originalHeadEntity ? String(r.originalHeadEntity).trim() : undefined,
+        originalHeadEntityType: r.originalHeadEntityType ? String(r.originalHeadEntityType).trim() : undefined,
+        originalTailEntity: r.originalTailEntity ? String(r.originalTailEntity).trim() : undefined,
+        originalTailEntityType: r.originalTailEntityType ? String(r.originalTailEntityType).trim() : undefined,
+        source: r.source === 'human' || r.source === 'manual' ? r.source : 'llm',
+        isManual: Boolean(r.isManual || status === 'edited' || status === 'added'),
+      };
+      if (r._id && mongoose.Types.ObjectId.isValid(r._id) && !String(r._id).startsWith('temp_')) {
+        item._id = r._id;
+      }
+      sanitized.push(item);
+    }
+
+    seg.relationships = syncRelationshipsWithEntities(sanitized, seg.entities || []);
+    clearExportSchedule(doc);
+    await saveSingleSegment(doc, seg);
+
+    res.json({
+      ok: true,
+      savedCount: seg.relationships.length,
+      savedRelationships: seg.relationships,
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 exports.resetSegment = async (req, res, next) => {
   try {
     const { id, segmentIndex } = req.params;
     const doc = await Document.findById(id);
     if (!doc) return res.status(404).json({ error: 'Not found' });
-    const seg = doc.segments.find((s) => s.index === Number(segmentIndex));
+    const seg = await getSegment(doc, segmentIndex);
     if (!seg) return res.status(404).json({ error: 'Segment not found' });
 
     if (Array.isArray(seg.originalEntities) && seg.originalEntities.length > 0) {
@@ -699,11 +805,28 @@ exports.resetSegment = async (req, res, next) => {
         }));
     }
     seg.rejectedAnnotations = [];
+    if (Array.isArray(seg.originalRelationships) && seg.originalRelationships.length > 0) {
+      seg.relationships = syncRelationshipsWithEntities(
+        JSON.parse(JSON.stringify(seg.originalRelationships)),
+        seg.entities
+      );
+    }
 
+    clearExportSchedule(doc);
+    if (isCollectionBacked(doc)) {
+      await saveSingleSegment(doc, seg);
+      doc.stats = await recomputeDocumentStats(doc);
+      await Document.updateOne({ _id: doc._id }, { $set: { stats: doc.stats } });
+      return res.json({
+        ok: true,
+        stats: doc.stats,
+        savedEntities: seg.entities,
+        savedRelationships: seg.relationships || [],
+      });
+    }
     doc.stats = computeStats(
       doc.segments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
     );
-    clearExportSchedule(doc);
     await doc.save();
     res.json(doc);
   } catch (err) {

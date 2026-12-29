@@ -353,6 +353,7 @@ export function getTopEarlierAnnotations(text, doc, workingEntities = []) {
   // 2. All passages in current document
   if (doc?.segments && Array.isArray(doc.segments)) {
     doc.segments.forEach((seg) => {
+      if (!seg) return;
       (seg.entities || []).forEach((e) => {
         if (e?.status === 'deleted' || e?.validationStatus === 'rejected') return;
         registerOccurrence(e?.text, e?.label, e?.source, e?.confidence ?? 1.0);

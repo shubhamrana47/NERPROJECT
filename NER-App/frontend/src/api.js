@@ -57,7 +57,15 @@ export const uploadDocumentWithoutNER = (file) => {
 };
 export const listDocuments = () => req(BASE);
 export const getDocument = (id) => req(`${BASE}/${id}`);
+export const getDocumentSegments = (id, { from = 0, limit = 20 } = {}) =>
+  req(`${BASE}/${id}/segments?from=${encodeURIComponent(from)}&limit=${encodeURIComponent(limit)}`);
 export const deleteDocument = (id) => req(`${BASE}/${id}`, { method: 'DELETE' });
+
+export const pingHealth = () => {
+  // Only pre-warm remote cloud deployments (Render/Railway) where cold starts occur.
+  if (!API_BASE) return Promise.resolve();
+  return fetch(`${API_BASE}/health`).catch(() => {});
+};
 export const reviewEntity = (docId, segIndex, entId, body) =>
   req(`${BASE}/${docId}/segments/${segIndex}/entities/${entId}`, {
     method: 'PATCH',
@@ -77,6 +85,13 @@ export const saveSegmentEntities = (docId, segIndex, entities) =>
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ entities }),
+  });
+
+export const saveSegmentRelationships = (docId, segIndex, relationships) =>
+  req(`${BASE}/${docId}/segments/${segIndex}/relationships`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ relationships }),
   });
 
 /**

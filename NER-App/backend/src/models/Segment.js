@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const entitySchema = require('./Entity');
+const relationshipSchema = require('./Relationship');
 const { rejectedAnnotationSchema } = entitySchema;
 
 /*
@@ -47,6 +48,8 @@ const segmentSchema = new mongoose.Schema({
   entities: [entitySchema],
   originalEntities: [entitySchema],
   rejectedAnnotations: [rejectedAnnotationSchema],
+  relationships: [relationshipSchema],
+  originalRelationships: [relationshipSchema],
 }, { minimize: false });
 
 module.exports = segmentSchema;

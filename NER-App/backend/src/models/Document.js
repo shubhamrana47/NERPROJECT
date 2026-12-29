@@ -13,6 +13,18 @@ const documentSchema = new mongoose.Schema(
     //           to confirm, reject or relabel. The model is never run on these.
     kind: { type: String, enum: ['annotate', 'validate'], default: 'annotate' },
 
+    // 'collection' -> segments live in the separate SegmentDoc (`segments`) collection.
+    // 'embedded'   -> legacy documents (or unit tests) with segments embedded directly.
+    storageMode: { type: String, enum: ['embedded', 'collection'], default: 'embedded' },
+    totalSegments: { type: Number, default: 0 },
+    ingestionStatus: {
+      type: String,
+      enum: ['ingesting', 'complete', 'failed'],
+      default: 'complete',
+    },
+    ingestedCount: { type: Number, default: 0 },
+    ingestionError: { type: String, default: null },
+
     segments: [segmentSchema],
     stats: {
       totalEntities: Number,

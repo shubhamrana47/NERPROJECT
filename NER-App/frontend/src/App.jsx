@@ -1,6 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
-import { uploadDocumentWithoutNER } from './api.js';
+import { uploadDocumentWithoutNER, pingHealth } from './api.js';
 import DocumentView from './pages/DocumentView.jsx';
 import TopHeaderBar from './components/TopHeaderBar.jsx';
 import { AnnotationProvider } from './context/AnnotationContext.jsx';
@@ -11,6 +11,11 @@ export default function App() {
   const [error, setError] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
   const fileInputRef = useRef(null);
+
+  // Silently pre-warm the backend container on page load so uploads don't absorb cold starts.
+  useEffect(() => {
+    pingHealth();
+  }, []);
 
   /*
    * Uploads the file without queuing model inference and opens it straight into

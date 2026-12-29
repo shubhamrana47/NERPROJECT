@@ -5,11 +5,24 @@
 
 const mongoose = require('mongoose');
 const Document = require('../models/Document');
+const SegmentDoc = require('../models/SegmentDoc');
 const { CANONICAL_TYPES, normalizeLabel, resolveCanonicalLabelAndSubtype } = require('../utils/exportUtils');
 const { parseDocument } = require('../services/jsonParser');
 const { computeStats, isAiEnabled } = require('../services/nerService');
+const { buildProvidedRelationships } = require('../services/relationshipSync');
+const {
+  shouldUseCollectionStorage,
+  isCollectionBacked,
+  registerIngestion,
+  getSegmentsRange,
+  getAllSegments,
+  deleteDocumentSegments,
+  recomputeDocumentStats,
+} = require('../services/segmentStore');
 
 const VALIDATION_STATUSES = ['unreviewed', 'confirmed', 'rejected', 'relabelled', 'added'];
+const INITIAL_SYNC_BATCH = Math.max(1, Number(process.env.INITIAL_SYNC_BATCH || 20));
+const BG_CHUNK_SIZE = Math.max(10, Number(process.env.BG_INGEST_CHUNK_SIZE || 75));
 
 /** A span a person added is not part of what the pipeline proposed. */
 const isAddedByHand = (e) => {
@@ -382,75 +395,66 @@ exports.upload = async (req, res, next) => {
     );
     const ingest = { provided: 0, skippedOffsets: 0, restoredDecisions: 0 };
 
-    if (isValidation) {
-      const segments = parsed.map((seg) => {
-        const { providedEntities = [], importedEntities, importedMetadataEntities, ...rest } = seg;
-        const { entities, resolvedSourceEntities } = buildProvidedEntities(providedEntities, rest.text, ingest);
+    const buildValidationSegment = (seg) => {
+      const { providedEntities = [], importedEntities, importedMetadataEntities, ...rest } = seg;
+      const { entities, resolvedSourceEntities } = buildProvidedEntities(providedEntities, rest.text, ingest);
 
-        // If the uploaded LLM pre-annotated records used { entity, level_1 } without offsets,
-        // update sourceRecord.entities with the resolved offsets/type so validation saves & exports
-        // can overwrite them cleanly while preserving relationships and other fields verbatim.
-        const hadMissingOffsets = providedEntities.some(
-          (e) => e && (e.start === undefined || e.end === undefined || (!e.type && e.entity))
-        );
-        if (hadMissingOffsets && rest.sourceRecord && typeof rest.sourceRecord === 'object') {
-          rest.sourceRecord = {
-            ...rest.sourceRecord,
-            entities: resolvedSourceEntities,
-          };
-        }
-
-        /*
-         * A validated file carries its own progress: a passage someone read and
-         * found empty says so in its summary, and that has to come back or the
-         * work would look unfinished on resume.
-         */
-        const acknowledged =
-          rest.sourceRecord?.validation_summary?.nothing_to_validate === true;
-        if (acknowledged) ingest.restoredDecisions += 1;
-
-        return {
-          ...rest,
-          entities,
-          /*
-           * The pipeline's own output, kept as the baseline to compare against
-           * and to undo back to. Spans a person added are excluded: after a
-           * round trip they arrive in the file like any other entity, and
-           * without this they would show up as something the pipeline proposed.
-           */
-          originalEntities: entities
-            .filter((e) => !isAddedByHand(e))
-            .map((e) => ({
-              ...e,
-              text: e.originalText || e.text,
-              label: e.originalLabel || e.label,
-              start: e.originalStart !== undefined ? e.originalStart : e.start,
-              end: e.originalEnd !== undefined ? e.originalEnd : e.end,
-              sources: e.originalSources || e.sources,
-            })),
-          nerStatus: 'provided',
-          ...(acknowledged ? { nothingToValidate: true } : {}),
+      // If the uploaded LLM pre-annotated records used { entity, level_1 } without offsets,
+      // update sourceRecord.entities with the resolved offsets/type so validation saves & exports
+      // can overwrite them cleanly while preserving relationships and other fields verbatim.
+      const hadMissingOffsets = providedEntities.some(
+        (e) => e && (e.start === undefined || e.end === undefined || (!e.type && e.entity))
+      );
+      if (hadMissingOffsets && rest.sourceRecord && typeof rest.sourceRecord === 'object') {
+        rest.sourceRecord = {
+          ...rest.sourceRecord,
+          entities: resolvedSourceEntities,
         };
-      });
+      }
 
-      const doc = await Document.create({
-        filename: req.file.originalname,
-        threshold,
-        kind: 'validate',
-        segments,
-        stats: computeStats(segments),
-      });
-      return res.status(201).json({ ...doc.toObject(), ingest });
-    }
+      /*
+       * A validated file carries its own progress: a passage someone read and
+       * found empty says so in its summary, and that has to come back or the
+       * work would look unfinished on resume.
+       */
+      const acknowledged =
+        rest.sourceRecord?.validation_summary?.nothing_to_validate === true;
+      if (acknowledged) ingest.restoredDecisions += 1;
 
-    /*
-     * Inference is deliberately not run here. On a large file it is minutes of
-     * work before a single passage can be looked at, and the annotator only
-     * ever needs the passage in front of them plus the next few. The client
-     * asks for a window through POST /:id/predict as it moves, so annotation
-     * can start the moment the file is parsed.
-     */
-    const segments = parsed.map((seg) => {
+      const relationships = buildProvidedRelationships(
+        rest.sourceRecord?.relationships,
+        entities
+      );
+
+      return {
+        ...rest,
+        entities,
+        /*
+         * The pipeline's own output, kept as the baseline to compare against
+         * and to undo back to. Spans a person added are excluded: after a
+         * round trip they arrive in the file like any other entity, and
+         * without this they would show up as something the pipeline proposed.
+         */
+        originalEntities: entities
+          .filter((e) => !isAddedByHand(e))
+          .map((e) => ({
+            ...e,
+            text: e.originalText || e.text,
+            label: e.originalLabel || e.label,
+            start: e.originalStart !== undefined ? e.originalStart : e.start,
+            end: e.originalEnd !== undefined ? e.originalEnd : e.end,
+            sources: e.originalSources || e.sources,
+          })),
+        relationships,
+        originalRelationships: relationships
+          .filter((r) => r.validationStatus !== 'added' && r.source !== 'human' && r.source !== 'manual')
+          .map((r) => ({ ...r })),
+        nerStatus: 'provided',
+        ...(acknowledged ? { nothingToValidate: true } : {}),
+      };
+    };
+
+    const buildAnnotationSegment = (seg) => {
       const { importedEntities, importedMetadataEntities, providedEntities, ...rest } = seg;
       const metaText = String(rest.section || '').trim();
 
@@ -529,30 +533,133 @@ exports.upload = async (req, res, next) => {
           .sort((a, b) => a.start - b.start || a.end - b.end);
 
         const restored = [...restoredMeta, ...restoredText];
+        const relationships = buildProvidedRelationships(
+          rest.sourceRecord?.relationships,
+          restoredText
+        );
 
         return {
           ...rest,
           entities: restored,
           originalEntities: restoredText.filter((e) => e.source === 'model'),
+          relationships,
+          originalRelationships: relationships.map((r) => ({ ...r })),
           nerStatus: restored.length > 0 ? 'done' : skipNer ? 'skipped' : 'pending',
         };
       }
 
+      const relationships = buildProvidedRelationships(rest.sourceRecord?.relationships, []);
       return {
         ...rest,
         entities: [],
         originalEntities: [],
+        relationships,
+        originalRelationships: relationships.map((r) => ({ ...r })),
         nerStatus: skipNer ? 'skipped' : 'pending',
       };
-    });
+    };
 
+    const buildSegment = isValidation ? buildValidationSegment : buildAnnotationSegment;
+    const kind = isValidation ? 'validate' : 'annotate';
+
+    // Separate Segment collection + fast initial batch + background chunked ingestion
+    if (shouldUseCollectionStorage()) {
+      const initialSlice = parsed.slice(0, INITIAL_SYNC_BATCH);
+      const remainingSlice = parsed.slice(INITIAL_SYNC_BATCH);
+      const initialSegments = initialSlice.map(buildSegment);
+      const hasRemaining = remainingSlice.length > 0;
+
+      const doc = await Document.create({
+        filename: req.file.originalname,
+        threshold,
+        kind,
+        storageMode: 'collection',
+        totalSegments: parsed.length,
+        ingestedCount: initialSegments.length,
+        ingestionStatus: hasRemaining ? 'ingesting' : 'complete',
+        ingestionError: null,
+        segments: [],
+        stats: computeStats(initialSegments),
+      });
+
+      const insertedInitial = await SegmentDoc.insertMany(
+        initialSegments.map((s) => ({ ...s, documentId: doc._id })),
+        { ordered: false }
+      );
+      const initialPlain = insertedInitial
+        .map((s) => (typeof s.toObject === 'function' ? s.toObject() : s))
+        .sort((a, b) => a.index - b.index);
+
+      if (hasRemaining) {
+        const bgPromise = (async () => {
+          try {
+            let ingested = initialSegments.length;
+            for (let i = 0; i < remainingSlice.length; i += BG_CHUNK_SIZE) {
+              // Yield to the event loop between chunks so interactive requests stay fast
+              await new Promise((resolve) => setImmediate(resolve));
+              const chunkParsed = remainingSlice.slice(i, i + BG_CHUNK_SIZE);
+              const chunkBuilt = chunkParsed.map(buildSegment);
+              await SegmentDoc.insertMany(
+                chunkBuilt.map((s) => ({ ...s, documentId: doc._id })),
+                { ordered: false }
+              );
+              ingested += chunkBuilt.length;
+              await Document.updateOne(
+                { _id: doc._id },
+                { $set: { ingestedCount: ingested } }
+              );
+            }
+            const finalStats = await recomputeDocumentStats(doc);
+            await Document.updateOne(
+              { _id: doc._id },
+              {
+                $set: {
+                  ingestionStatus: 'complete',
+                  ingestedCount: parsed.length,
+                  stats: finalStats,
+                },
+              }
+            );
+          } catch (bgErr) {
+            console.error(`Background ingestion failed for document ${doc._id}:`, bgErr);
+            await Document.updateOne(
+              { _id: doc._id },
+              {
+                $set: {
+                  ingestionStatus: 'failed',
+                  ingestionError: bgErr.message || 'Background ingestion failed',
+                },
+              }
+            ).catch(() => {});
+          }
+        })();
+        registerIngestion(doc._id, bgPromise);
+      }
+
+      const responseObj = {
+        ...(typeof doc.toObject === 'function' ? doc.toObject() : doc),
+        segments: initialPlain,
+      };
+      if (isValidation) responseObj.ingest = ingest;
+      return res.status(201).json(responseObj);
+    }
+
+    // Legacy / unit-test embedded storage fallback (when no MongoDB connection is active)
+    const segments = parsed.map(buildSegment);
     const doc = await Document.create({
       filename: req.file.originalname,
       threshold,
-      kind: 'annotate',
+      kind,
+      storageMode: 'embedded',
+      totalSegments: segments.length,
+      ingestedCount: segments.length,
+      ingestionStatus: 'complete',
       segments,
       stats: computeStats(segments),
     });
+    if (isValidation) {
+      return res.status(201).json({ ...doc.toObject(), ingest });
+    }
     res.status(201).json(doc);
   } catch (err) {
     next(err);
@@ -579,6 +686,12 @@ exports.restore = async (req, res, next) => {
           existing.expireAt = null;
           existing.exportedAt = null;
           await existing.save();
+          if (isCollectionBacked(existing)) {
+            await SegmentDoc.updateMany(
+              { documentId: existing._id, expireAt: { $ne: null } },
+              { $set: { expireAt: null } }
+            );
+          }
         }
         return res.json({ ok: true, _id: existing._id, restored: false });
       }
@@ -593,34 +706,71 @@ exports.restore = async (req, res, next) => {
       return copy;
     };
 
-    const sanitizedSegments = segments.map((seg, idx) => ({
-      index: seg.index != null ? Number(seg.index) : idx,
-      page: seg.page,
-      paragraph: seg.paragraph,
-      path: seg.path,
-      section: seg.section,
-      heading: seg.heading,
-      sourceRecord: seg.sourceRecord,
-      passageId: seg.passageId,
-      passageTag: seg.passageTag,
-      crops: Array.isArray(seg.crops) ? seg.crops : [],
-      stages: Array.isArray(seg.stages) ? seg.stages : [],
-      subjects: Array.isArray(seg.subjects) ? seg.subjects : [],
-      nerStatus: seg.nerStatus || 'skipped',
-      ...(seg.nothingToValidate ? { nothingToValidate: true } : {}),
-      text: seg.text || '',
-      entities: (Array.isArray(seg.entities) ? seg.entities : []).map(cleanEntity).filter(Boolean),
-      originalEntities: (Array.isArray(seg.originalEntities) ? seg.originalEntities : [])
-        .map(cleanEntity)
-        .filter(Boolean),
-      rejectedAnnotations: Array.isArray(seg.rejectedAnnotations) ? seg.rejectedAnnotations : [],
-    }));
+    const sanitizedSegments = segments
+      .filter((seg) => seg && typeof seg === 'object')
+      .map((seg, idx) => ({
+        index: seg.index != null ? Number(seg.index) : idx,
+        page: seg.page,
+        paragraph: seg.paragraph,
+        path: seg.path,
+        section: seg.section,
+        heading: seg.heading,
+        sourceRecord: seg.sourceRecord,
+        passageId: seg.passageId,
+        passageTag: seg.passageTag,
+        crops: Array.isArray(seg.crops) ? seg.crops : [],
+        stages: Array.isArray(seg.stages) ? seg.stages : [],
+        subjects: Array.isArray(seg.subjects) ? seg.subjects : [],
+        nerStatus: seg.nerStatus || 'skipped',
+        ...(seg.nothingToValidate ? { nothingToValidate: true } : {}),
+        text: seg.text || '',
+        entities: (Array.isArray(seg.entities) ? seg.entities : []).map(cleanEntity).filter(Boolean),
+        originalEntities: (Array.isArray(seg.originalEntities) ? seg.originalEntities : [])
+          .map(cleanEntity)
+          .filter(Boolean),
+        rejectedAnnotations: Array.isArray(seg.rejectedAnnotations) ? seg.rejectedAnnotations : [],
+        relationships: (Array.isArray(seg.relationships) ? seg.relationships : []).map(cleanEntity).filter(Boolean),
+        originalRelationships: (Array.isArray(seg.originalRelationships) ? seg.originalRelationships : [])
+          .map(cleanEntity)
+          .filter(Boolean),
+      }));
+
+    if (shouldUseCollectionStorage()) {
+      const payload = {
+        ...(validId ? { _id: new mongoose.Types.ObjectId(validId) } : {}),
+        filename: filename || 'restored.jsonl',
+        kind: kind === 'validate' ? 'validate' : 'annotate',
+        threshold: Number.isFinite(Number(threshold)) ? Number(threshold) : Number(process.env.CONFIDENCE_THRESHOLD || 0.75),
+        storageMode: 'collection',
+        totalSegments: sanitizedSegments.length,
+        ingestedCount: sanitizedSegments.length,
+        ingestionStatus: 'complete',
+        segments: [],
+        stats: computeStats(
+          sanitizedSegments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
+        ),
+        exportedAt: null,
+        expireAt: null,
+      };
+      const created = await Document.create(payload);
+      if (sanitizedSegments.length > 0) {
+        await SegmentDoc.insertMany(
+          sanitizedSegments.map((s) => ({ ...s, documentId: created._id, expireAt: null })),
+          { ordered: false }
+        );
+      }
+      return res.status(201).json({ ok: true, _id: created._id, restored: true });
+    }
 
     const payload = {
       ...(validId ? { _id: new mongoose.Types.ObjectId(validId) } : {}),
       filename: filename || 'restored.jsonl',
       kind: kind === 'validate' ? 'validate' : 'annotate',
       threshold: Number.isFinite(Number(threshold)) ? Number(threshold) : Number(process.env.CONFIDENCE_THRESHOLD || 0.75),
+      storageMode: 'embedded',
+      totalSegments: sanitizedSegments.length,
+      ingestedCount: sanitizedSegments.length,
+      ingestionStatus: 'complete',
       segments: sanitizedSegments,
       stats: computeStats(
         sanitizedSegments.map((s) => ({ entities: s.entities.filter((e) => e.status !== 'deleted') }))
@@ -651,12 +801,48 @@ exports.list = async (_req, res, next) => {
 };
 
 // GET /api/documents/:id
-// Get full document by ID
+// Get document by ID (hydrates segments for collection-backed documents)
 exports.get = async (req, res, next) => {
   try {
     const doc = await Document.findById(req.params.id);
     if (!doc) return res.status(404).json({ error: 'Not found' });
+    if (isCollectionBacked(doc)) {
+      const from = req.query.from !== undefined ? Number(req.query.from) : null;
+      const limit = req.query.limit !== undefined ? Number(req.query.limit) : null;
+      const segments =
+        from !== null || limit !== null
+          ? await getSegmentsRange(doc, from || 0, limit || INITIAL_SYNC_BATCH)
+          : await getAllSegments(doc);
+      return res.json({ ...(typeof doc.toObject === 'function' ? doc.toObject() : doc), segments });
+    }
     res.json(doc);
+  } catch (err) {
+    next(err);
+  }
+};
+
+// GET /api/documents/:id/segments?from=0&limit=20
+// Paginated passage fetcher + live background ingestion progress
+exports.getSegments = async (req, res, next) => {
+  try {
+    const doc = await Document.findById(req.params.id);
+    if (!doc) return res.status(404).json({ error: 'Document not found' });
+
+    const from = Math.max(0, Number(req.query.from) || 0);
+    const limit = Math.max(1, Math.min(Number(req.query.limit) || INITIAL_SYNC_BATCH, 200));
+    const segments = await getSegmentsRange(doc, from, limit);
+    const totalSegments = doc.totalSegments || (Array.isArray(doc.segments) ? doc.segments.length : 0);
+
+    res.json({
+      segments,
+      from,
+      limit,
+      totalSegments,
+      ingestedCount: doc.ingestedCount || totalSegments,
+      ingestionStatus: doc.ingestionStatus || 'complete',
+      ingestionError: doc.ingestionError || null,
+      stats: doc.stats,
+    });
   } catch (err) {
     next(err);
   }
@@ -667,6 +853,7 @@ exports.get = async (req, res, next) => {
 exports.remove = async (req, res, next) => {
   try {
     await Document.findByIdAndDelete(req.params.id);
+    await deleteDocumentSegments(req.params.id);
     res.json({ ok: true });
   } catch (err) {
     next(err);
@@ -689,6 +876,14 @@ exports.skipInference = async (req, res, next) => {
     if (!doc) return res.status(404).json({ error: 'Document not found' });
     if (doc.kind === 'validate') {
       return res.status(409).json({ error: 'A validation document does not use the model.' });
+    }
+
+    if (isCollectionBacked(doc)) {
+      const result = await SegmentDoc.updateMany(
+        { documentId: doc._id, nerStatus: 'pending' },
+        { $set: { nerStatus: 'skipped' } }
+      );
+      return res.json({ ok: true, skipped: result.modifiedCount || 0 });
     }
 
     let changed = 0;
