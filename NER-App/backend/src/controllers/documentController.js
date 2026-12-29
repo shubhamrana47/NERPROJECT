@@ -14,6 +14,9 @@ const {
   shouldUseCollectionStorage,
   isCollectionBacked,
   registerIngestion,
+  registerPendingBuilder,
+  clearPendingBuilder,
+  ensureRangeIngested,
   getSegmentsRange,
   getAllSegments,
   deleteDocumentSegments,
@@ -21,8 +24,9 @@ const {
 } = require('../services/segmentStore');
 
 const VALIDATION_STATUSES = ['unreviewed', 'confirmed', 'rejected', 'relabelled', 'added'];
-const INITIAL_SYNC_BATCH = Math.max(1, Number(process.env.INITIAL_SYNC_BATCH || 20));
-const BG_CHUNK_SIZE = Math.max(10, Number(process.env.BG_INGEST_CHUNK_SIZE || 75));
+const INITIAL_SYNC_BATCH = Math.max(1, Number(process.env.INITIAL_SYNC_BATCH || 15));
+const BG_CHUNK_SIZE = Math.max(10, Number(process.env.BG_INGEST_CHUNK_SIZE || 50));
+const BG_CONCURRENCY = Math.max(1, Math.min(4, Number(process.env.BG_INGEST_CONCURRENCY || 2)));
 
 /** A span a person added is not part of what the pipeline proposed. */
 const isAddedByHand = (e) => {
@@ -591,24 +595,86 @@ exports.upload = async (req, res, next) => {
         .sort((a, b) => a.index - b.index);
 
       if (hasRemaining) {
+        const insertedIndexes = new Set(initialSegments.map((s) => Number(s.index)));
+        const inFlightIndexes = new Set();
+
+        const safeInsertBatch = async (builtSegments) => {
+          if (!builtSegments.length) return 0;
+          try {
+            await SegmentDoc.insertMany(
+              builtSegments.map((s) => ({ ...s, documentId: doc._id })),
+              { ordered: false }
+            );
+            return builtSegments.length;
+          } catch (insErr) {
+            if (insErr && (insErr.code === 11000 || Array.isArray(insErr.writeErrors))) {
+              const dupes = Array.isArray(insErr.writeErrors)
+                ? insErr.writeErrors.filter((e) => e.code === 11000).length
+                : 1;
+              const nonDupes = Array.isArray(insErr.writeErrors)
+                ? insErr.writeErrors.length - dupes
+                : 0;
+              if (nonDupes === 0) return Math.max(0, builtSegments.length - dupes);
+            }
+            throw insErr;
+          }
+        };
+
+        const ingestSlice = async (parsedItems) => {
+          const toInsert = parsedItems.filter((item) => {
+            const idx = Number(item.index);
+            if (insertedIndexes.has(idx) || inFlightIndexes.has(idx)) return false;
+            inFlightIndexes.add(idx);
+            return true;
+          });
+          if (toInsert.length === 0) return 0;
+          try {
+            const built = toInsert.map(buildSegment);
+            const added = await safeInsertBatch(built);
+            toInsert.forEach((item) => {
+              insertedIndexes.add(Number(item.index));
+              inFlightIndexes.delete(Number(item.index));
+            });
+            await Document.updateOne(
+              { _id: doc._id },
+              { $set: { ingestedCount: insertedIndexes.size } }
+            );
+            return added;
+          } catch (err) {
+            toInsert.forEach((item) => inFlightIndexes.delete(Number(item.index)));
+            throw err;
+          }
+        };
+
+        registerPendingBuilder(doc._id, {
+          ingestRange: async (from, limit) => {
+            const start = Math.max(0, Number(from) || 0);
+            const end = Math.min(parsed.length, start + Math.max(1, Number(limit) || INITIAL_SYNC_BATCH));
+            if (start >= parsed.length) return false;
+            await ingestSlice(parsed.slice(start, end));
+            return true;
+          },
+        });
+
         const bgPromise = (async () => {
           try {
-            let ingested = initialSegments.length;
+            const chunks = [];
             for (let i = 0; i < remainingSlice.length; i += BG_CHUNK_SIZE) {
-              // Yield to the event loop between chunks so interactive requests stay fast
-              await new Promise((resolve) => setImmediate(resolve));
-              const chunkParsed = remainingSlice.slice(i, i + BG_CHUNK_SIZE);
-              const chunkBuilt = chunkParsed.map(buildSegment);
-              await SegmentDoc.insertMany(
-                chunkBuilt.map((s) => ({ ...s, documentId: doc._id })),
-                { ordered: false }
-              );
-              ingested += chunkBuilt.length;
-              await Document.updateOne(
-                { _id: doc._id },
-                { $set: { ingestedCount: ingested } }
-              );
+              chunks.push(remainingSlice.slice(i, i + BG_CHUNK_SIZE));
             }
+            let cursor = 0;
+            const worker = async () => {
+              while (cursor < chunks.length) {
+                const chunkIdx = cursor;
+                cursor += 1;
+                await new Promise((resolve) => setImmediate(resolve));
+                await ingestSlice(chunks[chunkIdx]);
+              }
+            };
+            await Promise.all(
+              Array.from({ length: Math.min(BG_CONCURRENCY, chunks.length) }, () => worker())
+            );
+
             const finalStats = await recomputeDocumentStats(doc);
             await Document.updateOne(
               { _id: doc._id },
@@ -631,6 +697,8 @@ exports.upload = async (req, res, next) => {
                 },
               }
             ).catch(() => {});
+          } finally {
+            clearPendingBuilder(doc._id);
           }
         })();
         registerIngestion(doc._id, bgPromise);
@@ -830,15 +898,30 @@ exports.getSegments = async (req, res, next) => {
 
     const from = Math.max(0, Number(req.query.from) || 0);
     const limit = Math.max(1, Math.min(Number(req.query.limit) || INITIAL_SYNC_BATCH, 200));
-    const segments = await getSegmentsRange(doc, from, limit);
     const totalSegments = doc.totalSegments || (Array.isArray(doc.segments) ? doc.segments.length : 0);
+    const expectedCount = Math.max(0, Math.min(limit, totalSegments - from));
+
+    let segments = await getSegmentsRange(doc, from, limit);
+
+    // Priority jump-ahead: if the user jumped to a passage that background
+    // ingestion hasn't persisted yet, build & insert that window immediately.
+    if (
+      isCollectionBacked(doc) &&
+      doc.ingestionStatus === 'ingesting' &&
+      segments.length < expectedCount
+    ) {
+      const didIngest = await ensureRangeIngested(doc._id, from, limit);
+      if (didIngest) {
+        segments = await getSegmentsRange(doc, from, limit);
+      }
+    }
 
     res.json({
       segments,
       from,
       limit,
       totalSegments,
-      ingestedCount: doc.ingestedCount || totalSegments,
+      ingestedCount: Math.max(doc.ingestedCount || 0, segments.length),
       ingestionStatus: doc.ingestionStatus || 'complete',
       ingestionError: doc.ingestionError || null,
       stats: doc.stats,

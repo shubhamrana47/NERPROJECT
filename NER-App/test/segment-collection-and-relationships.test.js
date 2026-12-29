@@ -179,11 +179,25 @@ test('SegmentDoc collection storage: fast initial 20-passage upload, background 
   assert.equal(uploadRes.statusCode, 201);
   assert.equal(uploadRes.body.storageMode, 'collection');
   assert.equal(uploadRes.body.totalSegments, 45);
-  assert.equal(uploadRes.body.segments.length, 20, 'Only first 20 passages returned immediately');
+  assert.equal(uploadRes.body.segments.length, 15, 'Only first 15 passages returned immediately');
   assert.equal(uploadRes.body.ingestionStatus, 'ingesting');
   assert.equal(uploadRes.body.segments[0].relationships.length, 2);
 
-  // 2. Wait for background ingestion to finish
+  // 1b. Priority jump-ahead: jumping directly to passage 40 BEFORE background finishes
+  // immediately builds & returns passages 40..44 without waiting for passages 15..39.
+  const jumpRes = makeRes();
+  await documentController.getSegments(
+    { params: { id: uploadRes.body._id }, query: { from: '40', limit: '5' } },
+    jumpRes,
+    (err) => {
+      throw err;
+    }
+  );
+  assert.equal(jumpRes.body.segments.length, 5, 'Priority jump immediately returns distant passages');
+  assert.equal(jumpRes.body.segments[0].index, 40);
+  assert.equal(jumpRes.body.segments[4].index, 44);
+
+  // 2. Wait for background ingestion to finish (deduplicating already priority-inserted passages)
   await waitForIngestion(uploadRes.body._id);
   const updatedDoc = await Document.findById(uploadRes.body._id);
   assert.equal(updatedDoc.ingestionStatus, 'complete');

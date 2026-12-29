@@ -13,6 +13,30 @@ const Document = require('../models/Document');
 const SegmentDoc = require('../models/SegmentDoc');
 
 const activeIngestions = new Map();
+const pendingBuilders = new Map();
+
+function registerPendingBuilder(docId, builder) {
+  if (!docId || !builder) return;
+  pendingBuilders.set(String(docId), builder);
+}
+
+function clearPendingBuilder(docId) {
+  if (!docId) return;
+  pendingBuilders.delete(String(docId));
+}
+
+/**
+ * Priority on-demand ingestion for distant passage jumps:
+ * If a user jumps directly to e.g. passage 300 while background ingestion is
+ * still working on passages 16..299, immediately build & insert the requested
+ * window so the jump returns in ~100ms instead of waiting for earlier chunks.
+ */
+async function ensureRangeIngested(docId, from, limit) {
+  if (!docId) return false;
+  const builder = pendingBuilders.get(String(docId));
+  if (!builder || typeof builder.ingestRange !== 'function') return false;
+  return builder.ingestRange(from, limit);
+}
 
 /**
  * Returns true when we should store new uploads in the separate `segments`
@@ -197,6 +221,9 @@ module.exports = {
   isCollectionBacked,
   registerIngestion,
   waitForIngestion,
+  registerPendingBuilder,
+  clearPendingBuilder,
+  ensureRangeIngested,
   getSegment,
   getSegmentsByIndexes,
   getSegmentsRange,

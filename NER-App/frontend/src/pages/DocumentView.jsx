@@ -25,8 +25,10 @@ import { syncRelationshipsClient } from '../utils/relationshipSync.js';
 
 /** How far ahead of the annotator the model is kept. */
 const PREDICT_AHEAD = 10;
-/** How many passages per paginated segment fetch. */
+/** How many passages per on-demand jump fetch. */
 const SEGMENT_PAGE_SIZE = 20;
+/** How many passages per background hydration chunk (compressed JSON). */
+const BG_HYDRATE_CHUNK_SIZE = 60;
 
 const isMetaField = (e) => e?.field === 'metadata';
 const matchesEntity = (a, b) => {
@@ -222,45 +224,82 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     [mergeFetchedSegments]
   );
 
-  // Fetch the current passage (if missing) and prefetch the next window
+  // Background hydration: once the initial 15 passages are rendered on screen,
+  // quietly fetch all remaining passages in compressed chunks of 60 so jumping
+  // directly to passage #300 (or any distant advisory) is instantaneous (0ms).
+  useEffect(() => {
+    if (!isCollectionBacked || totalPassages === 0) return undefined;
+    let cancelled = false;
+    const docId = doc._id;
+
+    const runHydration = async () => {
+      // Wait briefly so Passage 1 finishes its initial paint uncontested
+      await new Promise((r) => setTimeout(r, 150));
+
+      while (!cancelled) {
+        const base = docRef.current;
+        if (!base || base._id !== docId) break;
+        const total = Math.max(base.totalSegments || 0, (base.segments || []).length);
+        const segs = base.segments || [];
+
+        let nextMissing = -1;
+        for (let i = 0; i < total; i++) {
+          if (!segs[i]) {
+            nextMissing = i;
+            break;
+          }
+        }
+
+        if (nextMissing === -1) {
+          if ((base.ingestionStatus || 'complete') === 'complete') break;
+          await new Promise((r) => setTimeout(r, 800));
+          if (cancelled) break;
+          try {
+            const res = await getDocumentSegments(docId, { from: 0, limit: 1 });
+            mergeFetchedSegments([], res);
+          } catch (_) {
+            break;
+          }
+          continue;
+        }
+
+        try {
+          const res = await getDocumentSegments(docId, {
+            from: nextMissing,
+            limit: BG_HYDRATE_CHUNK_SIZE,
+          });
+          if (cancelled) break;
+          const got = res.segments || [];
+          mergeFetchedSegments(got, res);
+
+          if (got.length === 0) {
+            if ((res.ingestionStatus || 'complete') !== 'ingesting') break;
+            await new Promise((r) => setTimeout(r, 500));
+          } else {
+            await new Promise((r) => setTimeout(r, 40));
+          }
+        } catch (_) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
+    };
+
+    runHydration();
+    return () => {
+      cancelled = true;
+    };
+  }, [isCollectionBacked, doc._id, totalPassages, mergeFetchedSegments]);
+
+  // Priority jump fetch: if the user jumps to an unloaded passage before
+  // background hydration reaches it, fetch that exact window immediately.
   useEffect(() => {
     if (!isCollectionBacked || totalPassages === 0) return;
     const base = docRef.current;
     const segs = base?.segments || [];
-    const curLoaded = Boolean(segs[passageIndex]);
-    if (!curLoaded) {
+    if (!segs[passageIndex]) {
       fetchSegmentWindow(passageIndex, SEGMENT_PAGE_SIZE, { showSpinner: true });
-      return;
-    }
-    // Prefetch next window when within 5 passages of an unloaded boundary
-    const lookAheadEnd = Math.min(totalPassages, passageIndex + SEGMENT_PAGE_SIZE);
-    for (let i = passageIndex + 1; i < lookAheadEnd; i++) {
-      if (!segs[i]) {
-        fetchSegmentWindow(i, SEGMENT_PAGE_SIZE);
-        break;
-      }
     }
   }, [isCollectionBacked, passageIndex, totalPassages, fetchSegmentWindow]);
-
-  // Poll background ingestion progress until complete
-  useEffect(() => {
-    if (!isCollectionBacked || ingestionStatus !== 'ingesting') return undefined;
-    const timer = window.setInterval(() => {
-      fetchSegmentWindow(currentPassageIndexRef.current, SEGMENT_PAGE_SIZE);
-    }, 1500);
-    return () => window.clearInterval(timer);
-  }, [isCollectionBacked, ingestionStatus, fetchSegmentWindow]);
-
-  // In Overview mode on collection-backed docs, lazily load remaining passages
-  useEffect(() => {
-    if (!isCollectionBacked || viewMode !== 'overview' || totalPassages === 0) return;
-    const segs = docRef.current?.segments || [];
-    for (let i = 0; i < totalPassages; i += 100) {
-      if (!segs[i]) {
-        fetchSegmentWindow(i, 100);
-      }
-    }
-  }, [isCollectionBacked, viewMode, totalPassages, fetchSegmentWindow]);
 
   // Sentence offsets depend only on the text, so each passage is split once.
   const sentencesFor = useCallback((text) => {
