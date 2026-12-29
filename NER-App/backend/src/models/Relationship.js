@@ -10,6 +10,10 @@ const relationshipSchema = new mongoose.Schema({
   tail_entity_type: String,
   tail_start: Number,
   tail_end: Number,
+  evidence: String,
+  reasoning: String,
+  expression_type: String,
+  extractable: String,
   validationStatus: {
     type: String,
     enum: ['unreviewed', 'confirmed', 'rejected', 'edited', 'added'],

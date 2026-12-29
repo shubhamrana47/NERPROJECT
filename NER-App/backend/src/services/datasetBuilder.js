@@ -911,6 +911,10 @@ function buildValidatedRecords(documents) {
             relationship: r.relationship,
             tail_entity_type: r.tail_entity_type,
             tail_entity: r.tail_entity,
+            ...(r.extractable ? { extractable: r.extractable } : {}),
+            ...(r.expression_type ? { expression_type: r.expression_type } : {}),
+            ...(r.evidence ? { evidence: r.evidence } : {}),
+            ...(r.reasoning ? { reasoning: r.reasoning } : {}),
             ...(r.entitySyncStatus && r.entitySyncStatus !== 'ok'
               ? { entity_sync_status: r.entitySyncStatus }
               : {}),

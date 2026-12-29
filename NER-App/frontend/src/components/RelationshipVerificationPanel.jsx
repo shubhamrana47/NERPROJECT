@@ -15,13 +15,13 @@ import { getEntityColorStyle, formatEntityLabel } from '../utils/textUtils.jsx';
 import { COMMON_RELATIONSHIP_TYPES } from '../utils/relationshipSync.js';
 
 const REL_STATUS_LABEL = {
-  confirmed: 'confirmed',
-  rejected: 'rejected',
-  edited: 'edited',
-  added: 'added',
+  confirmed: 'Correct',
+  rejected: 'Wrong',
+  edited: 'Edited',
+  added: 'Added',
 };
 
-function EntityChip({ text, type, originalType, struck = false }) {
+function EntityBadge({ text, type, originalType, struck = false }) {
   const color = getEntityColorStyle(type);
   const typeChanged =
     originalType &&
@@ -29,39 +29,39 @@ function EntityChip({ text, type, originalType, struck = false }) {
     String(originalType).trim().toLowerCase() !== String(type).trim().toLowerCase();
 
   return (
-    <span
-      className={`inline-flex max-w-full flex-wrap items-center gap-1.5 rounded border px-2 py-0.5 ${
+    <div
+      className={`inline-flex max-w-full flex-col gap-0.5 rounded border px-2.5 py-1 ${
         struck
           ? 'border-rule bg-paper/60 text-ink-faint line-through'
           : 'border-rule bg-sheet text-ink'
       }`}
     >
-      <span
-        className="h-[3px] w-2.5 shrink-0 rounded-full"
-        style={{ backgroundColor: color.border }}
-        aria-hidden="true"
-      />
-      <span className="font-serif text-[14px] leading-snug">{text}</span>
-      {type && (
-        <span className="text-[11px] font-medium text-ink-soft">
-          {formatEntityLabel(type)}
+      <span className="font-serif text-[14.5px] leading-snug">{text}</span>
+      <span className="flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
+        <span
+          className="h-[3px] w-2.5 shrink-0 rounded-full"
+          style={{ backgroundColor: color.border }}
+          aria-hidden="true"
+        />
+        <span className="font-medium text-ink-soft">
+          {type ? formatEntityLabel(type) : 'Untyped'}
         </span>
-      )}
-      {typeChanged && (
-        <span className="text-[10.5px] text-ink-faint line-through">
-          {formatEntityLabel(originalType)}
-        </span>
-      )}
-    </span>
+        {typeChanged && (
+          <span className="text-[10.5px] text-ink-faint line-through">
+            {formatEntityLabel(originalType)}
+          </span>
+        )}
+      </span>
+    </div>
   );
 }
 
 /**
  * Step 2: Relationship Verification Panel
  *
- * Renders inside the main proof column right below the read-only passage text.
- * Uses Fieldnote's proof-sheet grammar (numbered gutter, hairline dividers,
- * ink/paper/hand tokens) so entity-to-relationship transitions feel cohesive.
+ * Displayed directly below the passage header when the Relationships tab is
+ * clicked. Shows structured Head Entity (Type) -> Relationship -> Tail Entity (Type)
+ * rows for validation, plus an inline builder to add new relationships.
  */
 export default function RelationshipVerificationPanel({
   relationships = [],
@@ -78,7 +78,7 @@ export default function RelationshipVerificationPanel({
 }) {
   const [editingIndex, setEditingIndex] = useState(null);
   const [editLabelValue, setEditLabelValue] = useState('');
-  const [showAddForm, setShowAddForm] = useState(false);
+  const [showAddForm, setShowAddForm] = useState(() => relationships.length === 0);
   const [newHeadIdx, setNewHeadIdx] = useState('');
   const [newTailIdx, setNewTailIdx] = useState('');
   const [newRelLabel, setNewRelLabel] = useState('');
@@ -213,18 +213,20 @@ export default function RelationshipVerificationPanel({
     setNewHeadIdx('');
     setNewTailIdx('');
     setNewRelLabel('');
-    setShowAddForm(false);
   };
+
+  const isAddOpen = showAddForm || relationships.length === 0;
 
   return (
     <div
       data-testid="relationship-verification-panel"
       className="overflow-hidden rounded-md border border-rule bg-sheet"
     >
+      {/* Header bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-rule px-4 py-2.5">
         <div className="flex items-center gap-2.5">
           <span className="text-[13.5px] font-semibold text-ink">
-            Step 2 · Verify relationships
+            Relationships to validate
           </span>
           {counts.flagged > 0 && (
             <span className="rounded border border-hand/30 bg-hand/10 px-1.5 py-0.5 text-[11px] font-medium text-hand">
@@ -237,87 +239,114 @@ export default function RelationshipVerificationPanel({
             {counts.total} {counts.total === 1 ? 'relationship' : 'relationships'}
             {counts.decided > 0 ? `, ${counts.decided} decided` : ''}
           </span>
-          <button
-            type="button"
-            onClick={() => setShowAddForm((v) => !v)}
-            disabled={activeEntities.length < 2}
-            className="inline-flex items-center gap-1 rounded border border-rule bg-sheet px-2 py-1 text-[12px] font-medium text-ink transition hover:border-rule-strong hover:bg-paper disabled:opacity-40"
-            title={
-              activeEntities.length < 2
-                ? 'Need at least 2 verified entities in this passage to add a relationship'
-                : 'Add a missing relationship between two verified entities'
-            }
-          >
-            <Plus className="h-3.5 w-3.5" />
-            <span>Add relationship</span>
-          </button>
+          {relationships.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowAddForm((v) => !v)}
+              disabled={activeEntities.length < 2}
+              className="inline-flex items-center gap-1 rounded border border-rule bg-sheet px-2.5 py-1 text-[12px] font-medium text-ink transition hover:border-rule-strong hover:bg-paper disabled:opacity-40"
+              title={
+                activeEntities.length < 2
+                  ? 'Need at least 2 verified entities in this passage to add a relationship'
+                  : 'Add a new relationship between two entities'
+              }
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>{showAddForm ? 'Hide form' : 'Add relationship'}</span>
+            </button>
+          )}
         </div>
       </div>
 
-      {showAddForm && (
+      {/* Add new relationship form */}
+      {isAddOpen && (
         <form
           onSubmit={handleAddRelationship}
+          data-testid="add-relationship-form"
           className="border-b border-rule bg-paper/65 px-4 py-3"
         >
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
-            <select
-              value={newHeadIdx}
-              onChange={(e) => setNewHeadIdx(e.target.value)}
-              aria-label="Head entity"
-              required
-              className="min-w-0 rounded border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink focus:border-ink focus:outline-none"
-            >
-              <option value="">Head entity…</option>
-              {activeEntities.map((ent, idx) => (
-                <option key={`h-${idx}-${ent.start}-${ent.end}`} value={idx}>
-                  {ent.text} ({formatEntityLabel(ent.label)})
-                </option>
-              ))}
-            </select>
-
-            <input
-              type="text"
-              list="agri-relation-suggestions"
-              value={newRelLabel}
-              onChange={(e) => setNewRelLabel(e.target.value)}
-              placeholder="Relationship label…"
-              aria-label="Relationship label"
-              required
-              className="min-w-0 rounded border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink placeholder:text-ink-faint focus:border-ink focus:outline-none"
-            />
-
-            <select
-              value={newTailIdx}
-              onChange={(e) => setNewTailIdx(e.target.value)}
-              aria-label="Tail entity"
-              required
-              className="min-w-0 rounded border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink focus:border-ink focus:outline-none"
-            >
-              <option value="">Tail entity…</option>
-              {activeEntities.map((ent, idx) => (
-                <option key={`t-${idx}-${ent.start}-${ent.end}`} value={idx}>
-                  {ent.text} ({formatEntityLabel(ent.label)})
-                </option>
-              ))}
-            </select>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                type="submit"
-                className="rounded border border-ink bg-ink px-3 py-1.5 text-[12.5px] font-medium text-paper transition hover:bg-ink/90"
-              >
-                Add
-              </button>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <span className="text-[12px] font-medium text-ink">
+              Add a new relationship between entities in this passage
+            </span>
+            {relationships.length > 0 && (
               <button
                 type="button"
                 onClick={() => setShowAddForm(false)}
-                className="rounded border border-rule bg-sheet p-1.5 text-ink-soft hover:text-ink"
-                aria-label="Cancel adding relationship"
+                className="rounded p-0.5 text-ink-faint hover:text-ink"
+                aria-label="Close add relationship form"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
-            </div>
+            )}
           </div>
+          {activeEntities.length < 2 ? (
+            <p className="text-[12px] text-ink-faint">
+              Tag or confirm at least 2 entities in Step 1 to link them here.
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-ink-soft">Head entity (type)</span>
+                <select
+                  value={newHeadIdx}
+                  onChange={(e) => setNewHeadIdx(e.target.value)}
+                  aria-label="Head entity"
+                  required
+                  className="min-w-0 rounded border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink focus:border-ink focus:outline-none"
+                >
+                  <option value="">Select head entity…</option>
+                  {activeEntities.map((ent, idx) => (
+                    <option key={`h-${idx}-${ent.start}-${ent.end}`} value={idx}>
+                      {ent.text} — {formatEntityLabel(ent.label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-ink-soft">Relationship</span>
+                <input
+                  type="text"
+                  list="agri-relation-suggestions"
+                  value={newRelLabel}
+                  onChange={(e) => setNewRelLabel(e.target.value)}
+                  placeholder="e.g. has_management_action"
+                  aria-label="Relationship label"
+                  required
+                  className="min-w-0 rounded border border-rule bg-sheet px-2.5 py-1.5 font-mono text-[12px] text-ink placeholder:font-sans placeholder:text-ink-faint focus:border-ink focus:outline-none"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span className="text-[11px] text-ink-soft">Tail entity (type)</span>
+                <select
+                  value={newTailIdx}
+                  onChange={(e) => setNewTailIdx(e.target.value)}
+                  aria-label="Tail entity"
+                  required
+                  className="min-w-0 rounded border border-rule bg-sheet px-2.5 py-1.5 text-[12.5px] text-ink focus:border-ink focus:outline-none"
+                >
+                  <option value="">Select tail entity…</option>
+                  {activeEntities.map((ent, idx) => (
+                    <option key={`t-${idx}-${ent.start}-${ent.end}`} value={idx}>
+                      {ent.text} — {formatEntityLabel(ent.label)}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="flex items-end">
+                <button
+                  type="submit"
+                  className="inline-flex w-full items-center justify-center gap-1 rounded border border-ink bg-ink px-3 py-1.5 text-[12.5px] font-medium text-paper transition hover:bg-ink/90 sm:w-auto"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       )}
 
@@ -327,17 +356,26 @@ export default function RelationshipVerificationPanel({
         ))}
       </datalist>
 
+      {/* Column headers */}
+      {relationships.length > 0 && (
+        <div className="hidden grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1.05fr)_minmax(0,1fr)_9.5rem] items-center border-b border-rule bg-paper/45 px-2 py-1.5 text-[11.5px] font-medium text-ink-soft md:grid">
+          <span className="pr-2 text-right font-mono text-[11px] text-ink-faint">#</span>
+          <span className="px-2">Head entity &amp; type</span>
+          <span className="px-2">Relationship</span>
+          <span className="px-2">Tail entity &amp; type</span>
+          <span className="px-2 text-right">Validation</span>
+        </div>
+      )}
+
+      {/* Relationship rows */}
       {relationships.length === 0 ? (
-        <div className="px-5 py-8 text-center">
+        <div className="px-5 py-6 text-center">
           <p className="text-[13px] text-ink-soft">
-            No relationships were extracted for this passage.
+            No pre-extracted relationships in this passage yet.
           </p>
-          {activeEntities.length >= 2 && (
-            <p className="mt-1 text-[12px] text-ink-faint">
-              Use <span className="font-medium text-ink">Add relationship</span> above if two
-              verified entities should be linked, or continue to the next passage.
-            </p>
-          )}
+          <p className="mt-1 text-[12px] text-ink-faint">
+            Use the form above to link any two entities from this passage, or proceed to the next passage.
+          </p>
         </div>
       ) : (
         <div>
@@ -359,7 +397,7 @@ export default function RelationshipVerificationPanel({
                 data-entity-sync={rel.entitySyncStatus || 'ok'}
                 onMouseEnter={() => onHoverRelationship?.(rel)}
                 onMouseLeave={() => onHoverRelationship?.(null)}
-                className={`grid grid-cols-[3rem_1fr] border-b border-rule/60 transition last:border-0 ${
+                className={`border-b border-rule/60 transition last:border-0 ${
                   entityRejected
                     ? 'bg-hand/[0.04]'
                     : isRejected
@@ -367,26 +405,31 @@ export default function RelationshipVerificationPanel({
                     : 'hover:bg-paper/40'
                 }`}
               >
-                <div className="border-r border-rule py-3.5 pr-3 text-right font-mono text-[11.5px] tabular-nums text-ink-faint">
-                  {idx + 1}
-                </div>
+                <div className="grid grid-cols-1 gap-2.5 px-2 py-3 md:grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1.05fr)_minmax(0,1fr)_9.5rem] md:items-center md:gap-0">
+                  {/* Index */}
+                  <div className="hidden pr-2 text-right font-mono text-[11.5px] tabular-nums text-ink-faint md:block">
+                    {idx + 1}
+                  </div>
 
-                <div className="min-w-0 px-4 py-3">
-                  {/* Triple row: Head --(relation)--> Tail */}
-                  <div
-                    className={`flex flex-wrap items-center gap-2 ${
-                      entityRejected ? 'opacity-70' : ''
-                    }`}
-                  >
-                    <EntityChip
+                  {/* Head Entity & Type */}
+                  <div className={`min-w-0 px-2 ${entityRejected ? 'opacity-70' : ''}`}>
+                    <span className="mb-0.5 block text-[10.5px] text-ink-faint md:hidden">
+                      Head entity &amp; type
+                    </span>
+                    <EntityBadge
                       text={rel.head_entity}
                       type={rel.head_entity_type}
                       originalType={rel.originalHeadEntityType}
                       struck={isRejected || entityRejected}
                     />
+                  </div>
 
-                    <span className="inline-flex items-center gap-1.5 text-ink-soft">
-                      <span className="text-ink-faint">─</span>
+                  {/* Relationship */}
+                  <div className="min-w-0 px-2">
+                    <span className="mb-0.5 block text-[10.5px] text-ink-faint md:hidden">
+                      Relationship
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5">
                       {isEditing ? (
                         <span className="inline-flex items-center gap-1">
                           <input
@@ -403,7 +446,7 @@ export default function RelationshipVerificationPanel({
                               }
                             }}
                             autoFocus
-                            className="w-44 rounded border border-ink bg-sheet px-2 py-0.5 font-mono text-[12px] text-ink focus:outline-none"
+                            className="w-40 rounded border border-ink bg-sheet px-2 py-0.5 font-mono text-[11.5px] text-ink focus:outline-none"
                           />
                           <button
                             type="button"
@@ -417,7 +460,7 @@ export default function RelationshipVerificationPanel({
                         <button
                           type="button"
                           onClick={() => startEditLabel(idx)}
-                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11.5px] transition ${
+                          className={`inline-flex max-w-full items-center gap-1 rounded border px-2 py-1 font-mono text-[11.5px] transition ${
                             isRejected
                               ? 'border-rule bg-paper text-ink-faint line-through'
                               : status === 'edited'
@@ -426,67 +469,59 @@ export default function RelationshipVerificationPanel({
                           }`}
                           title="Click to edit relationship label"
                         >
-                          <span>{rel.relationship}</span>
-                          <Pencil className="h-2.5 w-2.5 opacity-60" />
+                          <span className="truncate">{rel.relationship}</span>
+                          <Pencil className="h-2.5 w-2.5 shrink-0 opacity-60" />
                         </button>
                       )}
-                      <ArrowRight className="h-3.5 w-3.5 text-ink-faint" aria-hidden="true" />
-                    </span>
+                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
+                      <button
+                        type="button"
+                        onClick={() => handleSwap(idx)}
+                        disabled={entityRejected}
+                        className="rounded border border-rule bg-sheet p-1 text-ink-faint transition hover:border-rule-strong hover:text-ink disabled:opacity-40"
+                        title="Swap head and tail direction"
+                        aria-label="Swap head and tail direction"
+                      >
+                        <ArrowLeftRight className="h-3 w-3" />
+                      </button>
+                    </div>
+                    {status === 'edited' &&
+                      rel.originalRelationship &&
+                      rel.originalRelationship !== rel.relationship && (
+                        <p className="mt-1 text-[10.5px] text-ink-faint">
+                          Was:{' '}
+                          <span className="font-mono line-through">{rel.originalRelationship}</span>
+                        </p>
+                      )}
+                  </div>
 
-                    <EntityChip
+                  {/* Tail Entity & Type */}
+                  <div className={`min-w-0 px-2 ${entityRejected ? 'opacity-70' : ''}`}>
+                    <span className="mb-0.5 block text-[10.5px] text-ink-faint md:hidden">
+                      Tail entity &amp; type
+                    </span>
+                    <EntityBadge
                       text={rel.tail_entity}
                       type={rel.tail_entity_type}
                       originalType={rel.originalTailEntityType}
                       struck={isRejected || entityRejected}
                     />
-
-                    {status && (
-                      <span
-                        className={`ml-auto text-[11.5px] font-medium ${
-                          isRejected || status === 'edited' ? 'text-hand' : 'text-ink-soft'
-                        }`}
-                      >
-                        {REL_STATUS_LABEL[status]}
-                      </span>
-                    )}
                   </div>
 
-                  {/* Entity-to-relation sync notice */}
-                  {(entityRejected || entityRelabelled) && (
-                    <p
-                      className={`mt-1.5 text-[11.5px] ${
-                        entityRejected ? 'font-medium text-hand' : 'text-ink-soft'
-                      }`}
-                    >
-                      {entityRejected
-                        ? rel.entitySyncNote || 'Entity rejected in Step 1'
-                        : rel.entitySyncNote || 'Entity type updated from Step 1'}
-                    </p>
-                  )}
-
-                  {status === 'edited' &&
-                    rel.originalRelationship &&
-                    rel.originalRelationship !== rel.relationship && (
-                      <p className="mt-1 text-[11px] text-ink-faint">
-                        Was:{' '}
-                        <span className="font-mono line-through">{rel.originalRelationship}</span>
-                      </p>
-                    )}
-
-                  {/* Row actions */}
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {/* Validation buttons */}
+                  <div className="flex flex-wrap items-center justify-start gap-1.5 px-2 md:justify-end">
                     <button
                       type="button"
                       disabled={entityRejected}
                       onClick={() => handleDecide(idx, 'confirmed')}
-                      className={`rounded border px-2 py-0.5 text-[11.5px] transition disabled:opacity-40 ${
+                      className={`rounded border px-2 py-1 text-[11.5px] transition disabled:opacity-40 ${
                         status === 'confirmed'
                           ? 'border-ink bg-ink font-medium text-paper'
                           : 'border-rule bg-sheet text-ink hover:border-rule-strong'
                       }`}
                       title={
                         entityRejected
-                          ? 'Restore the rejected entity in Step 1 before confirming this relationship'
+                          ? 'Restore the rejected entity in Step 1 before confirming'
                           : 'Mark relationship as correct'
                       }
                     >
@@ -495,7 +530,7 @@ export default function RelationshipVerificationPanel({
                     <button
                       type="button"
                       onClick={() => handleDecide(idx, 'rejected')}
-                      className={`rounded border px-2 py-0.5 text-[11.5px] transition ${
+                      className={`rounded border px-2 py-1 text-[11.5px] transition ${
                         isRejected
                           ? 'border-hand bg-hand font-medium text-paper'
                           : 'border-rule bg-sheet text-hand hover:border-hand/50'
@@ -504,29 +539,49 @@ export default function RelationshipVerificationPanel({
                     >
                       Wrong
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleSwap(idx)}
-                      disabled={entityRejected}
-                      className="inline-flex items-center gap-1 rounded border border-rule bg-sheet px-2 py-0.5 text-[11.5px] text-ink-soft transition hover:border-rule-strong hover:text-ink disabled:opacity-40"
-                      title="Swap head and tail direction"
-                    >
-                      <ArrowLeftRight className="h-3 w-3" />
-                      <span>Swap</span>
-                    </button>
                     {isAdded && (
                       <button
                         type="button"
                         onClick={() => handleRemoveAdded(idx)}
-                        className="inline-flex items-center gap-1 rounded border border-rule bg-sheet px-2 py-0.5 text-[11.5px] text-hand transition hover:border-hand/50"
+                        className="rounded border border-rule bg-sheet p-1 text-hand transition hover:border-hand/50"
                         title="Remove this added relationship"
+                        aria-label="Remove added relationship"
                       >
-                        <Trash2 className="h-3 w-3" />
-                        <span>Remove</span>
+                        <Trash2 className="h-3.5 w-3.5" />
                       </button>
+                    )}
+                    {status && (
+                      <span
+                        className={`w-full text-[10.5px] md:text-right ${
+                          isRejected || status === 'edited' ? 'text-hand' : 'text-ink-faint'
+                        }`}
+                      >
+                        {REL_STATUS_LABEL[status]}
+                      </span>
                     )}
                   </div>
                 </div>
+
+                {/* Evidence snippet from imported JSON (when present) */}
+                {rel.evidence && (
+                  <p className="border-t border-rule/40 px-4 py-1.5 text-[11.5px] text-ink-soft">
+                    <span className="font-medium text-ink-faint">Evidence: </span>
+                    <span className="font-serif italic">&ldquo;{rel.evidence}&rdquo;</span>
+                  </p>
+                )}
+
+                {/* Entity-to-relation sync notice */}
+                {(entityRejected || entityRelabelled) && (
+                  <p
+                    className={`border-t border-rule/40 px-4 py-1.5 text-[11.5px] ${
+                      entityRejected ? 'font-medium text-hand' : 'text-ink-soft'
+                    }`}
+                  >
+                    {entityRejected
+                      ? rel.entitySyncNote || 'Entity rejected in Step 1'
+                      : rel.entitySyncNote || 'Entity type updated from Step 1'}
+                  </p>
+                )}
               </div>
             );
           })}
@@ -601,7 +656,7 @@ export default function RelationshipVerificationPanel({
                 disabled={isSaving}
                 className="inline-flex items-center gap-1 rounded-md border border-ink bg-ink px-3.5 py-1.5 text-[12.5px] font-medium text-paper transition hover:bg-ink/90 disabled:opacity-50"
               >
-                <span>Save & Next</span>
+                <span>Save &amp; Next</span>
                 <ChevronRight className="h-3.5 w-3.5" />
               </button>
             )}

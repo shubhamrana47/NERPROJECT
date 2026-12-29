@@ -425,30 +425,6 @@ export default function PassageAnnotationCard({
 
       {workflowStep === 'relationships' ? (
         <div className="space-y-3.5">
-          <PassageSheet
-            label="Passage context"
-            meta={
-              hoveredRel
-                ? `Highlighting: ${hoveredRel.head_entity} → ${hoveredRel.tail_entity}`
-                : 'Hover a relationship below to highlight its entities'
-            }
-            metadataRow={null}
-            sentences={sentences}
-            renderSentence={(sentence) => (
-              <LabelStudioAnnotator
-                sentenceText={sentence.text}
-                sentenceStart={sentence.start}
-                sentenceEnd={sentence.end}
-                entities={step2DisplayEntities}
-                onAddEntity={() => {}}
-                onUpdateEntity={() => {}}
-                onDeleteEntity={() => {}}
-                focusedSpan={step2HighlightSpan}
-                readOnly
-              />
-            )}
-          />
-
           <RelationshipVerificationPanel
             relationships={relationships}
             entities={entities}
@@ -462,6 +438,42 @@ export default function PassageAnnotationCard({
             message={relMessage}
             error={relError}
           />
+
+          <div className="overflow-hidden rounded-md border border-rule bg-sheet">
+            <div className="flex items-baseline justify-between gap-3 border-b border-rule px-4 py-2">
+              <span className="text-[12.5px] font-semibold text-ink">Passage reference</span>
+              <span className="font-mono text-[11.5px] text-ink-faint">
+                {hoveredRel
+                  ? `Highlighting: ${hoveredRel.head_entity} → ${hoveredRel.tail_entity}`
+                  : 'Hover any relationship above to highlight its entities'}
+              </span>
+            </div>
+            <div className="scroll-slim max-h-64 overflow-y-auto">
+              {sentences.map((sentence, i) => (
+                <div
+                  key={`${sentence.start}-${sentence.end}`}
+                  className="grid grid-cols-[3rem_1fr] border-b border-rule/60 last:border-0"
+                >
+                  <div className="border-r border-rule py-3 pr-3 text-right font-mono text-[11px] tabular-nums text-ink-faint">
+                    {i + 1}
+                  </div>
+                  <div className="min-w-0 px-4 py-2.5">
+                    <LabelStudioAnnotator
+                      sentenceText={sentence.text}
+                      sentenceStart={sentence.start}
+                      sentenceEnd={sentence.end}
+                      entities={step2DisplayEntities}
+                      onAddEntity={() => {}}
+                      onUpdateEntity={() => {}}
+                      onDeleteEntity={() => {}}
+                      focusedSpan={step2HighlightSpan}
+                      readOnly
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       ) : (
         <>
