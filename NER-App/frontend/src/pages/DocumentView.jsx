@@ -1288,10 +1288,16 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
    * marked cannot be missing from the file they are handed.
    */
   const handleSaveRelationships = useCallback(
-    async ({ advanceNext = false } = {}) => {
+    async ({ advanceNext = false, relationshipsOverride = null } = {}) => {
       if (isRelSaving || !passage) return false;
       const segIdx = passage.index != null ? passage.index : passageIndex;
-      const payload = syncRelationshipsClient(workingRelationshipsRef.current, workingRef.current);
+      const sourceRels = Array.isArray(relationshipsOverride)
+        ? relationshipsOverride
+        : workingRelationshipsRef.current;
+      const payload = syncRelationshipsClient(sourceRels, workingRef.current);
+      if (Array.isArray(relationshipsOverride)) {
+        setWorkingRelationships(payload);
+      }
       setIsRelSaving(true);
       setRelError('');
       try {

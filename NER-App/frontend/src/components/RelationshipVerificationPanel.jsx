@@ -192,10 +192,10 @@ export default function RelationshipVerificationPanel({
     onChangeRelationships(next);
   };
 
-  const handleConfirmRemaining = () => {
-    const next = relationships.map((r) => {
+  const buildConfirmedRemaining = () =>
+    relationships.map((r) => {
       if (r.entitySyncStatus === 'entity_rejected') {
-        return r.validationStatus === 'unreviewed'
+        return !r.validationStatus || r.validationStatus === 'unreviewed'
           ? { ...r, validationStatus: 'rejected' }
           : r;
       }
@@ -204,7 +204,11 @@ export default function RelationshipVerificationPanel({
       }
       return r;
     });
-    onChangeRelationships(next);
+
+  const handleConfirmAndSaveAll = ({ advanceNext = false } = {}) => {
+    const confirmed = buildConfirmedRemaining();
+    onChangeRelationships(confirmed);
+    onSaveRelationships({ advanceNext, relationshipsOverride: confirmed });
   };
 
   const handleAddRelationship = (e) => {
@@ -649,26 +653,16 @@ export default function RelationshipVerificationPanel({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            {relationships.length > 0 && (
-              <button
-                type="button"
-                onClick={handleConfirmRemaining}
-                disabled={isSaving}
-                className="rounded-md border border-rule bg-sheet px-3 py-1.5 text-[12.5px] text-ink-soft transition hover:border-rule-strong hover:text-ink disabled:opacity-40"
-                title="Confirm all unreviewed valid relationships (and reject any with rejected entities)"
-              >
-                Confirm remaining
-              </button>
-            )}
             <button
               type="button"
-              onClick={() => onSaveRelationships({ advanceNext: false })}
+              onClick={() => handleConfirmAndSaveAll({ advanceNext: false })}
               disabled={isSaving}
               className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-[12.5px] font-medium transition disabled:opacity-50 ${
-                isDirty
+                isDirty || counts.decided < counts.total
                   ? 'border border-ink bg-ink text-paper hover:bg-ink/90'
                   : 'border border-rule bg-sheet text-ink hover:border-rule-strong hover:bg-paper'
               }`}
+              title="Confirm all remaining unreviewed relationships and save to database"
             >
               {isSaving ? (
                 <>
@@ -678,16 +672,17 @@ export default function RelationshipVerificationPanel({
               ) : (
                 <>
                   <Check className="h-3.5 w-3.5" />
-                  <span>Save Relationships</span>
+                  <span>Confirm &amp; Save All</span>
                 </>
               )}
             </button>
             {hasNext && (
               <button
                 type="button"
-                onClick={() => onSaveRelationships({ advanceNext: true })}
+                onClick={() => handleConfirmAndSaveAll({ advanceNext: true })}
                 disabled={isSaving}
-                className="inline-flex items-center gap-1 rounded-md border border-ink bg-ink px-3.5 py-1.5 text-[12.5px] font-medium text-paper transition hover:bg-ink/90 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-md border border-rule bg-sheet px-3.5 py-1.5 text-[12.5px] font-medium text-ink transition hover:border-rule-strong hover:bg-paper disabled:opacity-50"
+                title="Confirm all remaining relationships, save, and go to next passage"
               >
                 <span>Save &amp; Next</span>
                 <ChevronRight className="h-3.5 w-3.5" />
