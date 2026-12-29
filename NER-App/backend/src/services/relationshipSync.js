@@ -135,7 +135,9 @@ function buildProvidedRelationships(rawRelationships, entities = []) {
         ''
     );
 
-    const isAdded = restored === 'added' || raw.source === 'human' || raw.source === 'manual';
+    const isAdded =
+      restored === 'added' ||
+      (!origPred && restored === 'unreviewed' && (raw.source === 'human' || raw.source === 'manual'));
 
     out.push({
       head_entity: headText,

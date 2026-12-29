@@ -1,20 +1,27 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Loader2 } from 'lucide-react';
-import { uploadDocumentWithoutNER, pingHealth } from './api.js';
+import { uploadDocumentWithoutNER, getLatestLocalDocument, deleteDocument } from './api.js';
 import DocumentView from './pages/DocumentView.jsx';
 import TopHeaderBar from './components/TopHeaderBar.jsx';
 import { AnnotationProvider } from './context/AnnotationContext.jsx';
 
 export default function App() {
   const [current, setCurrent] = useState(null);
+  const [savedSession, setSavedSession] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [previewMode, setPreviewMode] = useState(false);
   const fileInputRef = useRef(null);
 
-  // Silently pre-warm the backend container on page load so uploads don't absorb cold starts.
+  // Check if a previous local IndexedDB session exists so a refresh never loses work.
   useEffect(() => {
-    pingHealth();
+    let alive = true;
+    getLatestLocalDocument().then((doc) => {
+      if (alive && doc) setSavedSession(doc);
+    });
+    return () => {
+      alive = false;
+    };
   }, []);
 
   /*
@@ -117,8 +124,44 @@ export default function App() {
               </button>
               <p className="mt-3 text-[11.5px] text-ink-faint">
                 Takes <span className="font-mono">.json</span> and{' '}
-                <span className="font-mono">.jsonl</span> files.
+                <span className="font-mono">.jsonl</span> files. Processed locally in your browser.
               </p>
+
+              {savedSession && (
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-rule pt-5">
+                  <div className="min-w-0">
+                    <p className="text-[12px] text-ink-faint">Last saved session</p>
+                    <p className="truncate text-[13px] font-medium text-ink" title={savedSession.filename}>
+                      {savedSession.filename}
+                    </p>
+                    <p className="font-mono text-[11.5px] tabular-nums text-ink-soft">
+                      {(savedSession.segments?.length || 0).toLocaleString()} passages
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrent(savedSession);
+                        setPreviewMode(false);
+                      }}
+                      className="rounded-md border border-ink bg-sheet px-3 py-1.5 text-[12.5px] font-medium text-ink transition hover:bg-paper"
+                    >
+                      Resume
+                    </button>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await deleteDocument(savedSession._id).catch(() => {});
+                        setSavedSession(null);
+                      }}
+                      className="rounded-md px-2 py-1.5 text-[12px] text-ink-faint transition hover:text-hand"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
         )}
