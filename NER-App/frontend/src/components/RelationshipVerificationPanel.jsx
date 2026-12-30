@@ -21,7 +21,7 @@ const REL_STATUS_LABEL = {
   added: 'Added',
 };
 
-function EntityBadge({ text, type, originalType, struck = false }) {
+function EntityBadge({ text, type, originalType, struck = false, compact = false }) {
   const color = getEntityColorStyle(type);
   const typeChanged =
     originalType &&
@@ -30,24 +30,37 @@ function EntityBadge({ text, type, originalType, struck = false }) {
 
   return (
     <div
-      className={`inline-flex max-w-full flex-col gap-0.5 rounded border px-2.5 py-1 ${
+      className={`inline-flex max-w-full flex-col gap-0.5 rounded border ${
+        compact ? 'w-full min-w-0 px-2 py-1' : 'px-2.5 py-1'
+      } ${
         struck
           ? 'border-rule bg-paper/60 text-ink-faint line-through'
           : 'border-rule bg-sheet text-ink'
       }`}
     >
-      <span className="font-serif text-[14.5px] leading-snug">{text}</span>
-      <span className="flex flex-wrap items-center gap-1.5 text-[11px] leading-tight">
+      <span
+        className={`font-serif leading-snug ${
+          compact ? 'break-words text-[13px]' : 'text-[14.5px]'
+        }`}
+        title={text}
+      >
+        {text}
+      </span>
+      <span
+        className={`flex flex-wrap items-center gap-1 leading-tight ${
+          compact ? 'text-[10px]' : 'gap-1.5 text-[11px]'
+        }`}
+      >
         <span
-          className="h-[3px] w-2.5 shrink-0 rounded-full"
+          className="h-[3px] w-2 shrink-0 rounded-full"
           style={{ backgroundColor: color.border }}
           aria-hidden="true"
         />
-        <span className="font-medium text-ink-soft">
+        <span className="truncate font-medium text-ink-soft" title={type ? formatEntityLabel(type) : 'Untyped'}>
           {type ? formatEntityLabel(type) : 'Untyped'}
         </span>
         {typeChanged && (
-          <span className="text-[10.5px] text-ink-faint line-through">
+          <span className="text-[10px] text-ink-faint line-through">
             {formatEntityLabel(originalType)}
           </span>
         )}
@@ -476,6 +489,16 @@ export default function RelationshipVerificationPanel({
                       <div className="flex shrink-0 items-center gap-1">
                         <button
                           type="button"
+                          onClick={() => handleSwap(idx)}
+                          disabled={entityRejected}
+                          className="rounded border border-rule bg-sheet p-1 text-ink-faint transition hover:border-rule-strong hover:text-ink disabled:opacity-40"
+                          title="Swap head and tail direction"
+                          aria-label="Swap head and tail direction"
+                        >
+                          <ArrowLeftRight className="h-3 w-3" />
+                        </button>
+                        <button
+                          type="button"
                           disabled={entityRejected}
                           onClick={() => handleDecide(idx, 'confirmed')}
                           className={`rounded border px-2 py-0.5 text-[11.5px] transition disabled:opacity-40 ${
@@ -517,18 +540,23 @@ export default function RelationshipVerificationPanel({
                       </div>
                     </div>
 
-                    {/* Head -> Relationship -> Tail flow */}
-                    <div className={`flex flex-wrap items-center gap-1.5 ${entityRejected ? 'opacity-70' : ''}`}>
+                    {/* Strict single-row Head -> Relationship -> Tail layout */}
+                    <div
+                      className={`grid grid-cols-[minmax(0,1fr)_minmax(0,9.5rem)_minmax(0,1fr)] items-center gap-1.5 ${
+                        entityRejected ? 'opacity-70' : ''
+                      }`}
+                    >
                       <EntityBadge
+                        compact
                         text={rel.head_entity}
                         type={rel.head_entity_type}
                         originalType={rel.originalHeadEntityType}
                         struck={isRejected || entityRejected}
                       />
 
-                      <div className="inline-flex max-w-full flex-wrap items-center gap-1">
+                      <div className="flex min-w-0 items-center justify-center gap-1">
                         {isEditing ? (
-                          <span className="inline-flex items-center gap-1">
+                          <span className="flex w-full min-w-0 items-center gap-1">
                             <input
                               type="text"
                               list="agri-relation-suggestions"
@@ -543,47 +571,40 @@ export default function RelationshipVerificationPanel({
                                 }
                               }}
                               autoFocus
-                              className="w-36 rounded border border-ink bg-sheet px-2 py-0.5 font-mono text-[11.5px] text-ink focus:outline-none"
+                              className="min-w-0 flex-1 rounded border border-ink bg-sheet px-1.5 py-0.5 font-mono text-[10.5px] text-ink focus:outline-none"
                             />
                             <button
                               type="button"
                               onClick={() => commitEditLabel(idx)}
-                              className="rounded border border-ink bg-ink px-1.5 py-0.5 text-[11px] text-paper"
+                              className="shrink-0 rounded border border-ink bg-ink px-1.5 py-0.5 text-[10px] text-paper"
                             >
                               Save
                             </button>
                           </span>
                         ) : (
-                          <button
-                            type="button"
-                            onClick={() => startEditLabel(idx)}
-                            className={`inline-flex max-w-full items-center gap-1 rounded border px-2 py-0.5 font-mono text-[11px] transition ${
-                              isRejected
-                                ? 'border-rule bg-paper text-ink-faint line-through'
-                                : status === 'edited'
-                                ? 'border-hand/40 bg-hand/10 text-hand'
-                                : 'border-rule bg-paper text-ink hover:border-rule-strong'
-                            }`}
-                            title="Click to edit relationship label"
-                          >
-                            <span className="truncate">{rel.relationship}</span>
-                            <Pencil className="h-2.5 w-2.5 shrink-0 opacity-60" />
-                          </button>
+                          <>
+                            <button
+                              type="button"
+                              onClick={() => startEditLabel(idx)}
+                              className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px] transition ${
+                                isRejected
+                                  ? 'border-rule bg-paper text-ink-faint line-through'
+                                  : status === 'edited'
+                                  ? 'border-hand/40 bg-hand/10 text-hand'
+                                  : 'border-rule bg-paper text-ink hover:border-rule-strong'
+                              }`}
+                              title={`${rel.relationship} (click to edit)`}
+                            >
+                              <span className="truncate">{rel.relationship}</span>
+                              <Pencil className="h-2.5 w-2.5 shrink-0 opacity-60" />
+                            </button>
+                            <ArrowRight className="h-3 w-3 shrink-0 text-ink-faint" aria-hidden="true" />
+                          </>
                         )}
-                        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-faint" aria-hidden="true" />
-                        <button
-                          type="button"
-                          onClick={() => handleSwap(idx)}
-                          disabled={entityRejected}
-                          className="rounded border border-rule bg-sheet p-1 text-ink-faint transition hover:border-rule-strong hover:text-ink disabled:opacity-40"
-                          title="Swap head and tail direction"
-                          aria-label="Swap head and tail direction"
-                        >
-                          <ArrowLeftRight className="h-3 w-3" />
-                        </button>
                       </div>
 
                       <EntityBadge
+                        compact
                         text={rel.tail_entity}
                         type={rel.tail_entity_type}
                         originalType={rel.originalTailEntityType}
