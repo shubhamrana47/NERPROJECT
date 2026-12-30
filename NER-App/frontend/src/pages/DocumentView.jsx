@@ -15,6 +15,7 @@ import PassageAnnotationCard from '../components/PassageAnnotationCard.jsx';
 import SpanListPanel from '../components/SpanListPanel.jsx';
 import LeftAnnotationSidebar from '../components/LeftAnnotationSidebar.jsx';
 import EntityPaletteSidebar from '../components/EntityPaletteSidebar.jsx';
+import RelationshipVerificationPanel from '../components/RelationshipVerificationPanel.jsx';
 import AnnotationBottomBar from '../components/AnnotationBottomBar.jsx';
 import UnsavedChangesModal from '../components/UnsavedChangesModal.jsx';
 import { useAnnotation } from '../context/AnnotationContext.jsx';
@@ -81,6 +82,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
   // Two-Step Guided Workflow per passage: Step 1 (Entities) -> Step 2 (Relationships)
   const [workflowStep, setWorkflowStep] = useState('entities');
+  const [hoveredRel, setHoveredRel] = useState(null);
   const [workingRelationships, _setWorkingRelationships] = useState([]);
   const workingRelationshipsRef = useRef([]);
   const setWorkingRelationships = useCallback((updater) => {
@@ -425,6 +427,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
     // Always start each passage on Step 1 (Entities) and sync its relationships
     setWorkflowStep('entities');
+    setHoveredRel(null);
     const incomingRels = currentPassage?.relationships || currentPassage?.sourceRecord?.relationships || [];
     const syncedRels = syncRelationshipsClient(incomingRels, incoming);
     setWorkingRelationships(syncedRels);
@@ -1793,7 +1796,13 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
 
         {viewMode === 'focus' ? (
           totalPassages > 0 && passage ? (
-            <div className="grid grid-cols-1 items-start gap-6 md:grid-cols-[1fr_24rem] lg:grid-cols-[15rem_1fr_24rem] lg:gap-4 xl:grid-cols-[15rem_50vw_minmax(0,1fr)]">
+            <div
+              className={`grid grid-cols-1 items-start gap-6 lg:gap-4 ${
+                workflowStep === 'relationships'
+                  ? 'md:grid-cols-[1fr_26rem] lg:grid-cols-[15rem_minmax(0,1fr)_27rem] xl:grid-cols-[15rem_minmax(0,1fr)_32rem]'
+                  : 'md:grid-cols-[1fr_24rem] lg:grid-cols-[15rem_1fr_24rem] xl:grid-cols-[15rem_50vw_minmax(0,1fr)]'
+              }`}
+            >
               {/* The span list sits to the left of the text it describes. */}
               <aside className="order-2 flex flex-col gap-4 md:order-none lg:sticky lg:top-[4.25rem] lg:h-[calc(100vh-6rem)]">
                 <div className="min-h-0 flex-1">
@@ -1858,7 +1867,11 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
                   onDeleteEntity={deleteEntity}
                   focusedSpan={focusedSpan}
                   workflowStep={workflowStep}
-                  onChangeWorkflowStep={setWorkflowStep}
+                  onChangeWorkflowStep={(step) => {
+                    setHoveredRel(null);
+                    setWorkflowStep(step);
+                  }}
+                  hoveredRel={hoveredRel}
                   relationships={syncedRelationships}
                   onChangeRelationships={handleChangeRelationships}
                   onSaveRelationships={handleSaveRelationships}
@@ -1869,25 +1882,45 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
                 />
               </main>
 
-              {/* Entity labels stay in the right-hand column from tablet width up. */}
+              {/* Right column: strictly switches to Relationships panel when Relationships tab is active; Entity labels otherwise. */}
               <aside className="order-3 md:order-none md:sticky md:top-[4.25rem] md:h-[calc(100vh-6rem)]">
-                <EntityPaletteSidebar
-                  isValidation={isValidation}
-                  focusedSpan={focusedSpan}
-                  onClearFocus={() => {
-                    setFocusedSpan(null);
-                    annotation?.setActiveEditingEntity?.(null);
-                  }}
-                  modelSpans={(passage.originalEntities || []).length}
-                  manualSpans={
-                    workingSpans.filter((e) => e.source === 'human' || e.status === 'edited').length
-                  }
-                  meanConfidence={meanConfidence}
-                  entityCounts={docTotals.counts}
-                  topWordsByLabel={topWordsByLabel}
-                  doc={doc}
-                  workingEntities={working}
-                />
+                {workflowStep === 'relationships' ? (
+                  <RelationshipVerificationPanel
+                    sidebarMode
+                    relationships={syncedRelationships}
+                    entities={working}
+                    onChangeRelationships={handleChangeRelationships}
+                    onSaveRelationships={handleSaveRelationships}
+                    onBackToEntities={() => {
+                      setHoveredRel(null);
+                      setWorkflowStep('entities');
+                    }}
+                    onHoverRelationship={setHoveredRel}
+                    isSaving={isRelSaving}
+                    isDirty={isRelDirty}
+                    hasNext={passageIndex < totalPassages - 1}
+                    message={relMessage}
+                    error={relError}
+                  />
+                ) : (
+                  <EntityPaletteSidebar
+                    isValidation={isValidation}
+                    focusedSpan={focusedSpan}
+                    onClearFocus={() => {
+                      setFocusedSpan(null);
+                      annotation?.setActiveEditingEntity?.(null);
+                    }}
+                    modelSpans={(passage.originalEntities || []).length}
+                    manualSpans={
+                      workingSpans.filter((e) => e.source === 'human' || e.status === 'edited').length
+                    }
+                    meanConfidence={meanConfidence}
+                    entityCounts={docTotals.counts}
+                    topWordsByLabel={topWordsByLabel}
+                    doc={doc}
+                    workingEntities={working}
+                  />
+                )}
               </aside>
             </div>
           ) : totalPassages > 0 && !passage ? (

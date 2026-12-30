@@ -1,7 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Check, ChevronLeft, ChevronRight, Loader2, RotateCw } from 'lucide-react';
 import LabelStudioAnnotator from './LabelStudioAnnotator.jsx';
-import RelationshipVerificationPanel from './RelationshipVerificationPanel.jsx';
 import { useAnnotation } from '../context/AnnotationContext.jsx';
 
 const VIEWS = [
@@ -99,18 +98,12 @@ export default function PassageAnnotationCard({
   focusedSpan = null,
   workflowStep = 'entities',
   onChangeWorkflowStep = null,
+  hoveredRel = null,
   relationships = [],
-  onChangeRelationships = null,
-  onSaveRelationships = null,
-  isRelDirty = false,
-  isRelSaving = false,
-  relMessage = '',
-  relError = '',
 }) {
   const annotation = useAnnotation();
   const handleApproveSave = onApproveAndSaveAll || onSave || onApprove;
   const [activeTab, setActiveTab] = useState('interactive');
-  const [hoveredRel, setHoveredRel] = useState(null);
 
   const showStepSwitcher = Boolean(
     onChangeWorkflowStep && (relationships.length > 0 || isValidation)
@@ -424,57 +417,36 @@ export default function PassageAnnotationCard({
       )}
 
       {workflowStep === 'relationships' ? (
-        <div className="space-y-3.5">
-          <RelationshipVerificationPanel
-            relationships={relationships}
-            entities={entities}
-            onChangeRelationships={onChangeRelationships}
-            onSaveRelationships={onSaveRelationships}
-            onBackToEntities={() => onChangeWorkflowStep?.('entities')}
-            onHoverRelationship={setHoveredRel}
-            isSaving={isRelSaving}
-            isDirty={isRelDirty}
-            hasNext={hasNext}
-            message={relMessage}
-            error={relError}
-          />
-
-          <div className="overflow-hidden rounded-md border border-rule bg-sheet">
-            <div className="flex items-baseline justify-between gap-3 border-b border-rule px-4 py-2">
-              <span className="text-[12.5px] font-semibold text-ink">Passage reference</span>
-              <span className="font-mono text-[11.5px] text-ink-faint">
-                {hoveredRel
-                  ? `Highlighting: ${hoveredRel.head_entity} → ${hoveredRel.tail_entity}`
-                  : 'Hover any relationship above to highlight its entities'}
-              </span>
-            </div>
-            <div className="scroll-slim max-h-64 overflow-y-auto">
-              {sentences.map((sentence, i) => (
-                <div
-                  key={`${sentence.start}-${sentence.end}`}
-                  className="grid grid-cols-[3rem_1fr] border-b border-rule/60 last:border-0"
-                >
-                  <div className="border-r border-rule py-3 pr-3 text-right font-mono text-[11px] tabular-nums text-ink-faint">
-                    {i + 1}
-                  </div>
-                  <div className="min-w-0 px-4 py-2.5">
-                    <LabelStudioAnnotator
-                      sentenceText={sentence.text}
-                      sentenceStart={sentence.start}
-                      sentenceEnd={sentence.end}
-                      entities={step2DisplayEntities}
-                      onAddEntity={() => {}}
-                      onUpdateEntity={() => {}}
-                      onDeleteEntity={() => {}}
-                      focusedSpan={step2HighlightSpan}
-                      readOnly
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+        <PassageSheet
+          label="Tagged IMD advisory"
+          meta={
+            hoveredRel
+              ? `Highlighting: ${hoveredRel.head_entity} → ${hoveredRel.tail_entity}`
+              : `${step2DisplayEntities.length} tagged ${
+                  step2DisplayEntities.length === 1 ? 'entity' : 'entities'
+                }`
+          }
+          metadataRow={renderMetadataRow({ readOnly: true })}
+          sentences={sentences}
+          renderSentence={(sentence) => (
+            <LabelStudioAnnotator
+              sentenceText={sentence.text}
+              sentenceStart={sentence.start}
+              sentenceEnd={sentence.end}
+              entities={step2DisplayEntities}
+              onAddEntity={() => {}}
+              onUpdateEntity={() => {}}
+              onDeleteEntity={() => {}}
+              focusedSpan={step2HighlightSpan}
+              readOnly
+            />
+          )}
+          footer={
+            <p className="border-t border-rule px-4 py-2 text-[11.5px] text-ink-faint">
+              Hover any relationship in the right panel to highlight its head and tail entities in this advisory.
+            </p>
+          }
+        />
       ) : (
         <>
           {(activeTab === 'baseline' || activeTab === 'both') && (
