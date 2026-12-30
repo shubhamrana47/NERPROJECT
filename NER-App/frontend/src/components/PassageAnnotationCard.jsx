@@ -4,7 +4,7 @@ import LabelStudioAnnotator from './LabelStudioAnnotator.jsx';
 import { useAnnotation } from '../context/AnnotationContext.jsx';
 
 const VIEWS = [
-  { id: 'baseline', name: 'Model output' },
+  { id: 'baseline', name: 'LLM output' },
   { id: 'interactive', name: 'Annotate' },
   { id: 'both', name: 'Both' },
 ];

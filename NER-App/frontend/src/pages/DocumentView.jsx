@@ -1585,7 +1585,7 @@ export default function DocumentView({ doc, onChange, onOpenUpload, previewMode 
     setWorking(baseline);
     workingRef.current = baseline;
     setDirtyState(false, { bumpVersion: true });
-    flash('Back to model output');
+    flash('Back to LLM output');
     const docId = docRef.current._id;
     const segments = (docRef.current.segments || []).map((seg) =>
       seg.index === passage.index ? { ...seg, entities: baseline } : seg
