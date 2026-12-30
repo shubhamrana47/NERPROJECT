@@ -21,6 +21,22 @@ const REL_STATUS_LABEL = {
   added: 'Added',
 };
 
+function formatWrappableRelation(label) {
+  const str = String(label || '');
+  const parts = str.split('_');
+  if (parts.length <= 1) return str;
+  return parts.map((part, i) => (
+    <React.Fragment key={i}>
+      {part}
+      {i < parts.length - 1 ? (
+        <>
+          _<wbr />
+        </>
+      ) : null}
+    </React.Fragment>
+  ));
+}
+
 function EntityBadge({ text, type, originalType, struck = false, compact = false }) {
   const color = getEntityColorStyle(type);
   const typeChanged =
@@ -586,7 +602,7 @@ export default function RelationshipVerificationPanel({
                             <button
                               type="button"
                               onClick={() => startEditLabel(idx)}
-                              className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[10.5px] transition ${
+                              className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded border px-1.5 py-0.5 text-left font-mono text-[10.5px] leading-tight transition ${
                                 isRejected
                                   ? 'border-rule bg-paper text-ink-faint line-through'
                                   : status === 'edited'
@@ -595,7 +611,9 @@ export default function RelationshipVerificationPanel({
                               }`}
                               title={`${rel.relationship} (click to edit)`}
                             >
-                              <span className="truncate">{rel.relationship}</span>
+                              <span className="min-w-0 whitespace-normal break-words">
+                                {formatWrappableRelation(rel.relationship)}
+                              </span>
                               <Pencil className="h-2.5 w-2.5 shrink-0 opacity-60" />
                             </button>
                             <ArrowRight className="h-3 w-3 shrink-0 text-ink-faint" aria-hidden="true" />
