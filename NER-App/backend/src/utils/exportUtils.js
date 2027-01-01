@@ -1,6 +1,6 @@
 /**
  * Export and Normalization Utilities for NER Annotations
- * Synced with FINAL_ENTITY_TABLE (1).docx (30 top-level entities).
+ * Synced with FINAL_ENTITY_TABLE (1)_with_references.docx (29 top-level entities).
  */
 
 const CANONICAL_TYPES = [
@@ -18,7 +18,6 @@ const CANONICAL_TYPES = [
   'Management Action',
   'Measurement',
   'Money',
-  'Natural_Disaster',
   'Organization (ORG)',
   'Other organisms (OTHER)',
   'Part',
@@ -32,7 +31,7 @@ const CANONICAL_TYPES = [
   'Time (TIME)',
   'Water bodies (WATBO)',
   'Weather',
-  'WeatherWarning',
+  'Weather Risk',
   'Weed',
 ];
 
@@ -66,8 +65,9 @@ const CANONICAL_MAP = {
   soitype: 'Soil types (SOIL)',
   time: 'Time (TIME)',
   waterbodies: 'Water bodies (WATBO)',
-  naturaldisaster: 'Natural_Disaster',
-  weatherwarning: 'WeatherWarning',
+  naturaldisaster: 'Weather Risk',
+  weatherwarning: 'Weather Risk',
+  weatherrisk: 'Weather Risk',
   meterologicalphenomenon: 'Weather',
   meteorologicalphenomenon: 'Weather',
   quantity: 'Measurement',
@@ -83,7 +83,7 @@ function normalizeLabel(rawLabel) {
 
 /**
  * Resolves an LLM-annotated entity ({ entity, level_1, level_2 } or { type, subtype })
- * into NER-App's canonical 30-entity `label` and optional `subtype`.
+ * into NER-App's canonical 29-entity `label` and optional `subtype`.
  */
 function resolveCanonicalLabelAndSubtype(rawEntity, rawLevel1, rawLevel2, rawSubtype) {
   const ent = String(rawEntity ?? '').trim();
@@ -92,12 +92,17 @@ function resolveCanonicalLabelAndSubtype(rawEntity, rawLevel1, rawLevel2, rawSub
   const sub = String(rawSubtype ?? '').trim();
 
   const entKey = ent.toLowerCase().replace(/[\s_/\-()]+/g, '');
-  const l1Key = l1.toLowerCase().replace(/[\s_/\-()]+/g, '');
 
   // FINAL_ENTITY_TABLE groups Natural_Disaster and WeatherWarning under "Weather Risk"
   if (entKey === 'weatherrisk') {
-    if (l1Key === 'naturaldisaster') return { label: 'Natural_Disaster', subtype: undefined };
-    if (l1Key === 'weatherwarning') return { label: 'WeatherWarning', subtype: undefined };
+    const resolvedSub = sub || (l1 && l2 ? `${l1} > ${l2}` : l1 || undefined);
+    return { label: 'Weather Risk', subtype: resolvedSub };
+  }
+  if (entKey === 'naturaldisaster') {
+    return { label: 'Weather Risk', subtype: sub || 'Natural_Disaster' };
+  }
+  if (entKey === 'weatherwarning') {
+    return { label: 'Weather Risk', subtype: sub || 'WeatherWarning' };
   }
 
   // Standalone "Season" maps to Time (TIME) > Season

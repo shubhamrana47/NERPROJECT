@@ -1,11 +1,10 @@
 /**
- * Entity attribute schema synced verbatim with Section 7 of
- * AgNER_Entity_Attribute_Relation_Separation_Guide.docx (16 pure contextual
+ * Entity attribute schema synced verbatim with Attribute.docx (15 pure contextual
  * semantic attributes) and aligned with the 3-level entity hierarchy in
- * FINAL_ENTITY_TABLE (1).docx (30 active entities).
+ * FINAL_ENTITY_TABLE (1)_with_references.docx (29 active entities).
  *
  * Attributes are optional key-value metadata attached to tagged entity spans:
- * - All 16 attributes use fixed dropdown option lists (kind: "enum").
+ * - All 15 attributes use fixed dropdown option lists (kind: "enum").
  * - Numeric measurement fields (value, min, max, unit, per_unit) live in the
  *   backend auto-derived measurement schema rather than manual annotator UI.
  * - Relation-overlapping fields (e.g. recommended_area, application_method,
@@ -278,25 +277,6 @@ export const ATTRIBUTE_DEFINITIONS = {
       "[dry / wet] \"Cotton should be picked clean and dry\" + \"Do not keep the picked cotton in wet water channels\" + \"Store kapas in a dry godown\" (PUN-0142)"
     ]
   },
-  "weather_state": {
-    "kind": "enum",
-    "kindLabel": "Fixed Dropdown (enum)",
-    "description": "Specific routine meteorological condition inside Weather > WeatherCondition, Humidity, or climate-qualified Location (LOC) governing irrigation, spraying, harvesting, or disease risk (severe hazards belong on Natural_Disaster).",
-    "values": [
-      "dry",
-      "clear",
-      "rainy",
-      "cloudy",
-      "sunny",
-      "humid",
-      "cold"
-    ],
-    "examples": [
-      "[dry / cold / clear] \"dry and cold weather expected in coming 4-5 days\" (PUN-0003); \"dry weather is expected\" (PUN-0033); \"Plan chemical spray when weather become clear\" (PUN-0064)",
-      "[rainy / cloudy / sunny] \"possible rainy weather during next 3-4 days\" (PUN-0045); \"If high humidity and cloudy weather persists\" (PUN-0123); \"at weekly interval on sunny days\" (PUN-0004)",
-      "[humid] \"in the entire state except humid areas\" (PUN-0023); \"At boot stage, if high humidity occurs\" (PUN-0224)"
-    ]
-  },
   "time_role": {
     "kind": "enum",
     "kindLabel": "Fixed Dropdown (enum)",
@@ -354,9 +334,7 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "severity",
     "certainty"
   ],
-  "Location (LOC)": [
-    "weather_state"
-  ],
+  "Location (LOC)": [],
   "Management Action": [
     "modality",
     "intensity",
@@ -366,11 +344,6 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
     "measurement_type"
   ],
   "Money": [],
-  "Natural_Disaster": [
-    "intensity",
-    "severity",
-    "certainty"
-  ],
   "Organization (ORG)": [],
   "Other organisms (OTHER)": [],
   "Part": [
@@ -409,10 +382,10 @@ export const ENTITY_ALLOWED_ATTRIBUTES = {
   ],
   "Weather": [
     "intensity",
-    "certainty",
-    "weather_state"
+    "certainty"
   ],
-  "WeatherWarning": [
+  "Weather Risk": [
+    "intensity",
     "severity",
     "certainty"
   ],
@@ -432,15 +405,23 @@ export const SUBTYPE_ALLOWED_ATTRIBUTES = {
   ],
   "Weather::Meteorological parameters > Humidity": [
     "intensity",
-    "certainty",
-    "weather_state"
+    "certainty"
   ],
   "Weather::Meteorological parameters > Temp": [],
   "Weather::Meteorological parameters > WindSpeed": [
     "intensity"
   ],
   "Weather::Meteorological parameters > WindDirection": [],
-  "Weather::Meteorological parameters > CloudCover": []
+  "Weather::Meteorological parameters > CloudCover": [],
+  "Weather Risk::Natural_Disaster": [
+    "intensity",
+    "severity",
+    "certainty"
+  ],
+  "Weather Risk::WeatherWarning": [
+    "severity",
+    "certainty"
+  ]
 };
 
 /**

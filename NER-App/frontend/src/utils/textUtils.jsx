@@ -15,7 +15,6 @@ export const ENTITY_TYPES = [
   'Management Action',
   'Measurement',
   'Money',
-  'Natural_Disaster',
   'Organization (ORG)',
   'Other organisms (OTHER)',
   'Part',
@@ -29,12 +28,12 @@ export const ENTITY_TYPES = [
   'Time (TIME)',
   'Water bodies (WATBO)',
   'Weather',
-  'WeatherWarning',
+  'Weather Risk',
   'Weed',
 ];
 
 /**
- * Distinct, accessible pastel palette per canonical entity type from FINAL_ENTITY_TABLE (1).docx.
+ * Distinct, accessible pastel palette per canonical entity type from FINAL_ENTITY_TABLE (1)_with_references.docx.
  * - bg: soft, subtle pastel background
  * - text: deep, readable high-contrast entity-specific text color
  * - border: signature accent color for underline / border
@@ -55,7 +54,6 @@ export const ENTITY_COLOR_MAP = {
   'Management Action':                  { bg: '#FDF6B2', text: '#723B13', border: '#B45309', dot: '#D97706' },
   Measurement:                          { bg: '#EDE9FE', text: '#4C1D95', border: '#6D28D9', dot: '#7C3AED' },
   Money:                                { bg: '#DCFCE7', text: '#166534', border: '#15803D', dot: '#16A34A' },
-  Natural_Disaster:                     { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
   'Organization (ORG)':                 { bg: '#EBF2FE', text: '#1E3A8A', border: '#3B82F6', dot: '#3B82F6' },
   'Other organisms (OTHER)':            { bg: '#ECFCCB', text: '#3F6212', border: '#65A30D', dot: '#84CC16' },
   Part:                                 { bg: '#ECFDF5', text: '#047857', border: '#10B981', dot: '#10B981' },
@@ -69,9 +67,11 @@ export const ENTITY_COLOR_MAP = {
   'Time (TIME)':                        { bg: '#FEECEE', text: '#9F1239', border: '#E11D48', dot: '#E11D48' },
   'Water bodies (WATBO)':               { bg: '#CCFBF1', text: '#115E59', border: '#0D9488', dot: '#14B8A6' },
   Weather:                              { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
-  WeatherWarning:                       { bg: '#FEF08A', text: '#854D0E', border: '#CA8A04', dot: '#D97706' },
+  'Weather Risk':                       { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
   Weed:                                 { bg: '#DCFCE7', text: '#15803D', border: '#16A34A', dot: '#22C55E' },
   // Legacy color fallbacks for pre-existing uploaded JSONL spans
+  Natural_Disaster:                     { bg: '#FEE2E2', text: '#991B1B', border: '#DC2626', dot: '#DC2626' },
+  WeatherWarning:                       { bg: '#FEF08A', text: '#854D0E', border: '#CA8A04', dot: '#D97706' },
   'Agricultural technologies (AGTE)':   { bg: '#FDF6B2', text: '#723B13', border: '#B45309', dot: '#D97706' },
   'Hydrological phenomena (HYDPH)':     { bg: '#DBEAFE', text: '#1E40AF', border: '#2563EB', dot: '#3B82F6' },
   'Meteorological Phenomenon':          { bg: '#E0F2FE', text: '#0369A1', border: '#0284C7', dot: '#0284C7' },
@@ -157,7 +157,7 @@ export function getEntityDotColor(label) {
 }
 
 /**
- * Verbatim descriptions for all 30 active entity types strictly from FINAL_ENTITY_TABLE (1).docx.
+ * Verbatim descriptions for all 29 active entity types strictly from FINAL_ENTITY_TABLE (1)_with_references.docx.
  */
 export const ENTITY_DESCRIPTIONS = {
   Agri_Waste: 'Items of Agricultural wastes',
@@ -174,8 +174,7 @@ export const ENTITY_DESCRIPTIONS = {
   'Management Action': 'Agronomic, cultivation, fertilization, pest-control, and processing techniques.',
   Measurement: 'Measurement subcategories: Other_Quantity, Quantity.',
   Money: 'Any currency, money amount',
-  Natural_Disaster: "Extreme crop-damaging meteorological events and anomalous multi-day dry/wet spells. Tightened from AgriNER to exclude non-advisory 'fodder deficits', 'climate change', and 'global warming'. Exclude agency alert words (WeatherWarning) and surface flooding (HYDPH).",
-  'Organization (ORG)': 'Named institutions, research institutes, companies, and political/social organizations (many added via the 504 public-NER sentences).',
+  'Organization (ORG)': 'Named institutions, research institutes, companies, and political/social organizations',
   'Other organisms (OTHER)': 'Non-agricultural wild flora/fauna (merged per Sec. 2.2) and taxonomic ranks such as Order, Family and Genus (per Sec. 2.4). The data also includes ranks such as subphylum.',
   Part: 'Anatomical parts or organs of plants (and pests/organisms).',
   Person: 'Names of Persons, farmers, etc.',
@@ -188,14 +187,14 @@ export const ENTITY_DESCRIPTIONS = {
   'Time (TIME)': 'Calendar months, dates, decades, durations, and relative time expressions. Subcategory: Season.',
   'Water bodies (WATBO)': 'Specific surface/subsurface water bodies and aquatic habitats. A bare generic "freshwater" is not treated as an entity mention (implied by the error analysis in Sec. 4.4, not stated as a rule).',
   Weather: 'Weather subcategories: WeatherCondition; Meteorological parameters > CloudCover, Humidity, Rainfall, Temp, WindDirection, WindSpeed.',
-  WeatherWarning: "Official IMD or agency bulletin warning, alert, or color-coded advisory label for hazardous weather. MUST contain an explicit warning/alert/watch cue or IMD color-code ('warning', 'alert', 'No Warning', 'yellow/orange/red warning'). Strictly exclude bare physical hazards without warning cues ('cold wave', 'dense fog', 'frost', 'thunderstorm' -> Natural_Disaster) and plant color signs ('yellow stripes' -> Symptom).",
+  'Weather Risk': 'Weather Risk subcategories: Natural_Disaster, WeatherWarning.',
   Weed: 'Names of weeds',
 };
 
 /**
- * Logical annotator-friendly categories covering all 30 canonical entity types
- * from FINAL_ENTITY_TABLE (1).docx. Within each category, types are sorted A–Z
- * by displayed label for predictable scanning.
+ * Logical annotator-friendly categories covering all 29 canonical entity types
+ * from FINAL_ENTITY_TABLE (1)_with_references.docx. Within each category, types
+ * are sorted A–Z by displayed label for predictable scanning.
  */
 export const ENTITY_GROUPS = [
   {
@@ -203,11 +202,10 @@ export const ENTITY_GROUPS = [
     name: 'Weather & Hazards',
     shortName: 'Weather',
     accent: '#0284C7',
-    hint: 'Routine forecast → Weather; severe event → Natural Disaster; official IMD alert → WeatherWarning.',
+    hint: 'Routine forecast → Weather; severe hazards & official IMD alerts → Weather Risk (Natural_Disaster / WeatherWarning).',
     types: [
-      'Natural_Disaster',
       'Weather',
-      'WeatherWarning',
+      'Weather Risk',
     ],
   },
   {

@@ -121,8 +121,8 @@ test('LLM pre-annotated JSONL ({ entity, level_1 } without offsets) uploads into
   assert.equal(season.subtype, 'Season');
 
   const frost = seg.entities.find((e) => e.text === 'frost');
-  assert.equal(frost.label, 'Natural_Disaster');
-  assert.equal(frost.subtype, undefined);
+  assert.equal(frost.label, 'Weather Risk');
+  assert.equal(frost.subtype, 'Natural_Disaster');
 
   const water = seg.entities.find((e) => e.text === 'water');
   assert.equal(water.label, 'Other organisms (OTHER)');

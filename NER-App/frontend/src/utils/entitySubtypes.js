@@ -1,7 +1,7 @@
 /**
  * Hierarchical Entity -> Level-1 -> Level-2 subcategory definitions and verbatim
- * descriptions synced with FINAL_ENTITY_TABLE (1).docx (30 top-level entities,
- * 58 entity rows: 9 hierarchical parents + 21 flat independent entities).
+ * descriptions synced with FINAL_ENTITY_TABLE (1)_with_references.docx (29 top-level
+ * entities, 58 entity rows: 10 hierarchical parents + 19 flat independent entities).
  *
  * Level-1 grouping nodes that contain Level-2 leaves (e.g., Weather > Meteorological parameters)
  * declare a `children` array where each leaf carries both its short `name` and its canonical
@@ -94,7 +94,7 @@ export const ENTITY_SUBTYPES = {
   "Measurement": [
     {
       "name": "Other_Quantity",
-      "description": "Other Quantity, and Measurements"
+      "description": "Any quantitative expression not measuring the physical amount, yield, or dosage of an agricultural commodity or farm input (and not covered by Temp, Duration, Money, Rainfall, Humidity, Date_and_Time)"
     },
     {
       "name": "Quantity",
@@ -178,6 +178,16 @@ export const ENTITY_SUBTYPES = {
       "name": "WeatherCondition",
       "description": "Qualitative general atmospheric/sky states and routine weather forecast descriptions (no numeric parameter values, no severe hazards)."
     }
+  ],
+  "Weather Risk": [
+    {
+      "name": "Natural_Disaster",
+      "description": "Extreme crop-damaging meteorological events and anomalous multi-day dry/wet spells. Tightened from AgriNER to exclude non-advisory 'fodder deficits', 'climate change', and 'global warming'. Exclude agency alert words (WeatherWarning) and surface flooding (HYDPH)."
+    },
+    {
+      "name": "WeatherWarning",
+      "description": "Official IMD or agency bulletin warning, alert, or color-coded advisory label for hazardous weather. MUST contain an explicit warning/alert/watch cue or IMD color-code ('warning', 'alert', 'No Warning', 'yellow/orange/red warning'). Strictly exclude bare physical hazards without warning cues ('cold wave', 'dense fog', 'frost', 'thunderstorm' -> Natural_Disaster) and plant color signs ('yellow stripes' -> Symptom)."
+    }
   ]
 };
 
@@ -206,11 +216,8 @@ export const INDEPENDENT_ENTITIES = {
   "Money": {
     "description": "Any currency, money amount"
   },
-  "Natural_Disaster": {
-    "description": "Extreme crop-damaging meteorological events and anomalous multi-day dry/wet spells. Tightened from AgriNER to exclude non-advisory 'fodder deficits', 'climate change', and 'global warming'. Exclude agency alert words (WeatherWarning) and surface flooding (HYDPH)."
-  },
   "Organization (ORG)": {
-    "description": "Named institutions, research institutes, companies, and political/social organizations (many added via the 504 public-NER sentences)."
+    "description": "Named institutions, research institutes, companies, and political/social organizations"
   },
   "Other organisms (OTHER)": {
     "description": "Non-agricultural wild flora/fauna (merged per Sec. 2.2) and taxonomic ranks such as Order, Family and Genus (per Sec. 2.4). The data also includes ranks such as subphylum."
@@ -238,9 +245,6 @@ export const INDEPENDENT_ENTITIES = {
   },
   "Water bodies (WATBO)": {
     "description": "Specific surface/subsurface water bodies and aquatic habitats. A bare generic \"freshwater\" is not treated as an entity mention (implied by the error analysis in Sec. 4.4, not stated as a rule)."
-  },
-  "WeatherWarning": {
-    "description": "Official IMD or agency bulletin warning, alert, or color-coded advisory label for hazardous weather. MUST contain an explicit warning/alert/watch cue or IMD color-code ('warning', 'alert', 'No Warning', 'yellow/orange/red warning'). Strictly exclude bare physical hazards without warning cues ('cold wave', 'dense fog', 'frost', 'thunderstorm' -> Natural_Disaster) and plant color signs ('yellow stripes' -> Symptom)."
   },
   "Weed": {
     "description": "Names of weeds"

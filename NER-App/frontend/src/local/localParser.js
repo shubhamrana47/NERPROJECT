@@ -23,7 +23,6 @@ export const CANONICAL_TYPES = [
   'Management Action',
   'Measurement',
   'Money',
-  'Natural_Disaster',
   'Organization (ORG)',
   'Other organisms (OTHER)',
   'Part',
@@ -37,7 +36,7 @@ export const CANONICAL_TYPES = [
   'Time (TIME)',
   'Water bodies (WATBO)',
   'Weather',
-  'WeatherWarning',
+  'Weather Risk',
   'Weed',
 ];
 
@@ -70,8 +69,9 @@ const CANONICAL_MAP = {
   soitype: 'Soil types (SOIL)',
   time: 'Time (TIME)',
   waterbodies: 'Water bodies (WATBO)',
-  naturaldisaster: 'Natural_Disaster',
-  weatherwarning: 'WeatherWarning',
+  naturaldisaster: 'Weather Risk',
+  weatherwarning: 'Weather Risk',
+  weatherrisk: 'Weather Risk',
   meterologicalphenomenon: 'Weather',
   meteorologicalphenomenon: 'Weather',
   quantity: 'Measurement',
@@ -95,8 +95,14 @@ export function resolveCanonicalLabelAndSubtype(rawEntity, rawLevel1, rawLevel2,
   const l1Key = l1.toLowerCase().replace(/[\s_/\-()]+/g, '');
 
   if (entKey === 'weatherrisk') {
-    if (l1Key === 'naturaldisaster') return { label: 'Natural_Disaster', subtype: undefined };
-    if (l1Key === 'weatherwarning') return { label: 'WeatherWarning', subtype: undefined };
+    const resolvedSub = sub || (l1 && l2 ? `${l1} > ${l2}` : l1 || undefined);
+    return { label: 'Weather Risk', subtype: resolvedSub };
+  }
+  if (entKey === 'naturaldisaster') {
+    return { label: 'Weather Risk', subtype: sub || 'Natural_Disaster' };
+  }
+  if (entKey === 'weatherwarning') {
+    return { label: 'Weather Risk', subtype: sub || 'WeatherWarning' };
   }
   if (entKey === 'season') {
     return { label: 'Time (TIME)', subtype: sub || 'Season' };

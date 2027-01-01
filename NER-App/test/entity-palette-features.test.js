@@ -112,8 +112,8 @@ function setupDom() {
   return dom;
 }
 
-test('all 30 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictly alphabetically with verbatim descriptions and synced with backend', () => {
-  assert.equal(ENTITY_TYPES.length, 30, 'Exactly 30 top-level entities from FINAL_ENTITY_TABLE (1).docx');
+test('all 29 active entities from FINAL_ENTITY_TABLE (1)_with_references.docx are listed strictly alphabetically with verbatim descriptions and synced with backend', () => {
+  assert.equal(ENTITY_TYPES.length, 29, 'Exactly 29 top-level entities from FINAL_ENTITY_TABLE (1)_with_references.docx');
   assert.deepEqual(CANONICAL_TYPES, ENTITY_TYPES, 'Backend CANONICAL_TYPES matches frontend ENTITY_TYPES 1-to-1');
 
   for (const replaced of [
@@ -127,6 +127,8 @@ test('all 30 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
     'Quantity',
     'Other_Quantity',
     'Part (PART)',
+    'Natural_Disaster',
+    'WeatherWarning',
   ]) {
     assert.ok(
       !ENTITY_TYPES.includes(replaced),
@@ -136,8 +138,7 @@ test('all 30 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
 
   for (const required of [
     'Weather',
-    'WeatherWarning',
-    'Natural_Disaster',
+    'Weather Risk',
     'Measurement',
     'CropGrowthStage',
     'Management Action',
@@ -180,7 +181,7 @@ test('all 30 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
 
   assert.equal(ENTITY_GROUPS.length, 6, 'ENTITY_GROUPS defines 6 annotator-friendly categories');
   const groupedAll = ENTITY_GROUPS.flatMap((g) => g.types);
-  assert.equal(groupedAll.length, 30, 'All 30 entities are assigned to exactly one category');
+  assert.equal(groupedAll.length, 29, 'All 29 entities are assigned to exactly one category');
   assert.deepEqual(
     [...groupedAll].sort(),
     [...ENTITY_TYPES].sort(),
@@ -218,7 +219,7 @@ test('all 30 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
   assert.equal(ENTITY_DESCRIPTIONS.Weed, 'Names of weeds');
 });
 
-test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities match FINAL_ENTITY_TABLE (1).docx (58 rows)', () => {
+test('all 10 hierarchical parents (incl. 3-level Weather and Weather Risk) and 19 flat entities match FINAL_ENTITY_TABLE (1)_with_references.docx (58 rows)', () => {
   const expectedParents = [
     'Crop',
     'Disease',
@@ -229,13 +230,14 @@ test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities ma
     'Pesticide',
     'Time (TIME)',
     'Weather',
+    'Weather Risk',
   ];
   assert.deepEqual(Object.keys(ENTITY_SUBTYPES).sort(), expectedParents.sort());
-  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 21, '21 flat entities');
+  assert.equal(Object.keys(INDEPENDENT_ENTITIES).length, 19, '19 flat entities');
   assert.equal(
     Object.keys(ENTITY_SUBTYPES).length + Object.keys(INDEPENDENT_ENTITIES).length,
-    30,
-    '9 hierarchical + 21 flat = 30 top-level entities'
+    29,
+    '10 hierarchical + 19 flat = 29 top-level entities'
   );
   assert.equal(SUBSUMED_ENTITY_TYPES.size, 0, 'No hidden subsumed entities');
 
@@ -248,6 +250,7 @@ test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities ma
   assert.equal(getEntitySubtypeCount('Pesticide'), 7);
   assert.equal(getEntitySubtypeCount('Time (TIME)'), 1);
   assert.equal(getEntitySubtypeCount('Weather'), 7, 'Weather has WeatherCondition + 6 Meteorological parameters leaves');
+  assert.equal(getEntitySubtypeCount('Weather Risk'), 2, 'Weather Risk has Natural_Disaster and WeatherWarning');
 
   // Verify 3-level Weather hierarchy
   const weatherL1 = getEntitySubtypes('Weather');
@@ -278,11 +281,13 @@ test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities ma
   assert.deepEqual(getEntityLeafSubtypes('Location (LOC)').map((s) => s.name), ['District']);
   assert.deepEqual(getEntityLeafSubtypes('Time (TIME)').map((s) => s.name), ['Season']);
 
-  // Symptom is flat in FINAL_ENTITY_TABLE (1).docx
+  // Symptom is flat in FINAL_ENTITY_TABLE (1)_with_references.docx
   assert.deepEqual(getEntitySubtypes('Symptom'), []);
   assert.ok(INDEPENDENT_ENTITIES.Symptom);
-  assert.ok(INDEPENDENT_ENTITIES.WeatherWarning);
-  assert.ok(INDEPENDENT_ENTITIES.Natural_Disaster);
+  assert.deepEqual(
+    getEntityLeafSubtypes('Weather Risk').map((s) => s.name),
+    ['Natural_Disaster', 'WeatherWarning']
+  );
   assert.ok(INDEPENDENT_ENTITIES.SeedOrPlantingMaterial);
   assert.ok(INDEPENDENT_ENTITIES.SoilNutrientElements);
   assert.ok(INDEPENDENT_ENTITIES['Soil types (SOIL)']);
@@ -301,17 +306,17 @@ test('all 9 hierarchical parents (incl. 3-level Weather) and 21 flat entities ma
   }
 });
 
-test('attribute schema is synced verbatim with AgNER_Entity_Attribute_Relation_Separation_Guide.docx (16 pure contextual attributes)', () => {
+test('attribute schema is synced verbatim with Attribute.docx (15 pure contextual attributes)', () => {
   assert.equal(
     Object.keys(ATTRIBUTE_DEFINITIONS).length,
-    16,
-    '16 pure contextual attribute definitions synced with AgNER_Entity_Attribute_Relation_Separation_Guide.docx'
+    15,
+    '15 pure contextual attribute definitions synced with Attribute.docx'
   );
-  assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 30, '30 active entities configured');
+  assert.equal(Object.keys(ENTITY_ALLOWED_ATTRIBUTES).length, 29, '29 active entities configured');
   assert.equal(
     Object.keys(SUBTYPE_ALLOWED_ATTRIBUTES).length,
-    7,
-    '7 Weather subtype-scoped attribute sets (WeatherCondition + 6 Meteorological parameters)'
+    9,
+    '9 subtype-scoped attribute sets (7 Weather + 2 Weather Risk)'
   );
 
   // Weather subtype scoping (pure contextual attributes only; Temp/WindDirection/CloudCover have none)
@@ -327,7 +332,6 @@ test('attribute schema is synced verbatim with AgNER_Entity_Attribute_Relation_S
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Humidity'), [
     'intensity',
     'certainty',
-    'weather_state',
   ]);
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > Temp'), []);
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > WindSpeed'), [
@@ -336,8 +340,8 @@ test('attribute schema is synced verbatim with AgNER_Entity_Attribute_Relation_S
   assert.deepEqual(getAllowedAttributes('Weather', 'Meteorological parameters > WindDirection'), []);
 
   // Top-level & subtype-specific entity attribute assignments
-  assert.deepEqual(getAllowedAttributes('WeatherWarning'), ['severity', 'certainty']);
-  assert.deepEqual(getAllowedAttributes('Natural_Disaster'), ['intensity', 'severity', 'certainty']);
+  assert.deepEqual(getAllowedAttributes('Weather Risk', 'WeatherWarning'), ['severity', 'certainty']);
+  assert.deepEqual(getAllowedAttributes('Weather Risk', 'Natural_Disaster'), ['intensity', 'severity', 'certainty']);
   assert.deepEqual(getAllowedAttributes('Pesticide', 'Herbicide'), [
     'application_timing', 'application_sequence',
   ]);
@@ -381,13 +385,14 @@ test('attribute schema is synced verbatim with AgNER_Entity_Attribute_Relation_S
   assert.deepEqual(getAllowedAttributes('Agri_Waste'), ['moisture_state']);
   assert.deepEqual(getAllowedAttributes('Agricultural infrastructure (AGFA)'), ['moisture_state']);
   assert.deepEqual(getAllowedAttributes('Water bodies (WATBO)'), ['moisture_state']);
-  assert.deepEqual(getAllowedAttributes('Location (LOC)'), ['weather_state']);
-  assert.deepEqual(getAllowedAttributes('Location (LOC)', 'District'), ['weather_state']);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)'), []);
+  assert.deepEqual(getAllowedAttributes('Location (LOC)', 'District'), []);
   assert.deepEqual(getAllowedAttributes('Time (TIME)'), ['time_role']);
   assert.deepEqual(getAllowedAttributes('Time (TIME)', 'Season'), ['time_role']);
 
   // Removed relation-overlapping, backend-derived, KB-lookup, and sparse attributes
   for (const removed of [
+    'weather_state',
     'value',
     'min',
     'max',
@@ -419,10 +424,11 @@ test('attribute schema is synced verbatim with AgNER_Entity_Attribute_Relation_S
     assert.equal(ATTRIBUTE_DEFINITIONS[removed], undefined, `Removed attribute "${removed}" is absent`);
   }
 
-  // Entities with no manual contextual attributes in Section 7 table
+  // Entities with no manual contextual attributes in Attribute.docx
   for (const unattributed of [
     'Agricultural machinery (AGEQ)',
     'CropGrowthStage',
+    'Location (LOC)',
     'Money',
     'Organization (ORG)',
     'Other organisms (OTHER)',
@@ -431,14 +437,14 @@ test('attribute schema is synced verbatim with AgNER_Entity_Attribute_Relation_S
     assert.deepEqual(getAllowedAttributes(unattributed), [], `${unattributed} has no defined manual attributes`);
   }
 
-  // Subtype-aware attribute pruning: Humidity -> Rainfall keeps intensity & certainty, drops weather_state
-  const prunedHumToRain = filterAttributesForEntity(
-    'Weather',
-    { intensity: 'high', certainty: 'observed', weather_state: 'humid' },
-    'Meteorological parameters > Rainfall'
+  // Subtype-aware attribute pruning: Weather Risk (Natural_Disaster -> WeatherWarning) keeps severity & certainty, drops intensity
+  const prunedRisk = filterAttributesForEntity(
+    'Weather Risk',
+    { intensity: 'heavy', severity: 'severe', certainty: 'expected' },
+    'WeatherWarning'
   );
-  assert.deepEqual(prunedHumToRain.attributes, { intensity: 'high', certainty: 'observed' });
-  assert.equal(prunedHumToRain.droppedCount, 1);
+  assert.deepEqual(prunedRisk.attributes, { severity: 'severe', certainty: 'expected' });
+  assert.equal(prunedRisk.droppedCount, 1);
 
   // Subtype-aware attribute pruning: Rainfall -> WindSpeed keeps intensity, drops certainty
   const prunedRainToWind = filterAttributesForEntity(
@@ -515,7 +521,7 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
   assert.ok(palette, 'Entity labels sidebar must be present');
 
   const cardButtons = [...palette.querySelectorAll('[data-entity-card]')];
-  assert.equal(cardButtons.length, 30, 'All 30 active entity cards render across categorized groups');
+  assert.equal(cardButtons.length, 29, 'All 29 active entity cards render across categorized groups');
   const renderedTypes = cardButtons.map((b) => b.getAttribute('data-entity-card'));
   const expectedOrder = ENTITY_GROUPS.flatMap((g) =>
     [...g.types].sort((a, b) => formatEntityLabel(a).localeCompare(formatEntityLabel(b)))
@@ -532,29 +538,29 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
   );
   assert.deepEqual(
     weatherCards,
-    ['Natural_Disaster', 'Weather', 'WeatherWarning'],
-    'Weather & Hazards groups Natural_Disaster, Weather, and WeatherWarning together'
+    ['Weather', 'Weather Risk'],
+    'Weather & Hazards groups Weather and Weather Risk together'
   );
 
-  // Clicking Weather filter chip narrows visible cards to only the 3 weather-related entities, then resets cleanly
+  // Clicking Weather filter chip narrows visible cards to only the 2 weather-related entities, then resets cleanly
   await globalThis.__act(async () => {
     palette.querySelector('[data-category-filter="weather-hazards"]').click();
   });
   assert.equal(
     palette.querySelectorAll('[data-entity-card]').length,
-    3,
-    'Weather category filter shows only the 3 weather-related entities'
+    2,
+    'Weather category filter shows only the 2 weather-related entities'
   );
   await globalThis.__act(async () => {
     palette.querySelector('[data-category-filter="all"]').click();
   });
   assert.equal(
     palette.querySelectorAll('[data-entity-card]').length,
-    30,
-    'All filter restores all 30 entity cards'
+    29,
+    'All filter restores all 29 entity cards'
   );
 
-  // Dropdown toggles render exclusively for the 9 hierarchical parents
+  // Dropdown toggles render exclusively for the 10 hierarchical parents
   const toggles = [...palette.querySelectorAll('[data-subtype-toggle]')].map((b) =>
     b.getAttribute('data-subtype-toggle')
   );
@@ -570,8 +576,9 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
       'Pesticide',
       'Time (TIME)',
       'Weather',
+      'Weather Risk',
     ],
-    'Dropdown toggles exist only on the 9 hierarchical parents'
+    'Dropdown toggles exist only on the 10 hierarchical parents'
   );
 
   // Open Weather dropdown and verify Level-2 Meteorological parameters starts collapsed until dropdown arrow is clicked
