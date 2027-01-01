@@ -4,6 +4,7 @@ import { useAnnotation } from '../context/AnnotationContext.jsx';
 import { LabelPicker } from './SpanListPanel.jsx';
 import {
   ENTITY_TYPES,
+  ENTITY_GROUPS,
   ENTITY_SHORTCUTS,
   ENTITY_DESCRIPTIONS,
   getEntityColorStyle,
@@ -492,6 +493,8 @@ export default function EntityPaletteSidebar({
   const [openDropdown, setOpenDropdown] = useState(null);
   const [openSubtypeGroup, setOpenSubtypeGroup] = useState(null);
   const [activeTab, setActiveTab] = useState('labels');
+  const [activeGroupId, setActiveGroupId] = useState('all');
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
   const [typePickerOpen, setTypePickerOpen] = useState(false);
   const [typePickerRect, setTypePickerRect] = useState(null);
   const searchInputRef = useRef(null);
@@ -629,12 +632,40 @@ export default function EntityPaletteSidebar({
     []
   );
 
-  // Alphabetically sorted matches if search is active (matches parent name, Level-1 group, or any leaf subcategory)
+  // Categorized groups (filtered to visible entities, sorted A-Z inside each group)
+  const visibleGroups = useMemo(() => {
+    const visibleSet = new Set(visibleEntityTypes);
+    return ENTITY_GROUPS.map((group) => ({
+      ...group,
+      types: group.types
+        .filter((t) => visibleSet.has(t))
+        .sort((a, b) => formatEntityLabel(a).localeCompare(formatEntityLabel(b))),
+    })).filter((group) => group.types.length > 0);
+  }, [visibleEntityTypes]);
+
+  const toggleGroupCollapsed = (groupId) => {
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+      return next;
+    });
+  };
+
+  // Alphabetically sorted matches if search is active (matches parent name, group name, Level-1 group, or any leaf subcategory)
   const matches = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return null;
+    const groupByType = new Map();
+    visibleGroups.forEach((g) => {
+      g.types.forEach((t) => groupByType.set(t, g.name.toLowerCase()));
+    });
     return visibleEntityTypes.filter((t) => {
       if (formatEntityLabel(t).toLowerCase().includes(q)) return true;
+      if ((groupByType.get(t) || '').includes(q)) return true;
       return getEntityLeafSubtypes(t).some(
         (sub) =>
           sub.name.toLowerCase().includes(q) ||
@@ -642,7 +673,17 @@ export default function EntityPaletteSidebar({
           (sub.parentGroup && sub.parentGroup.toLowerCase().includes(q))
       );
     });
-  }, [search, visibleEntityTypes]);
+  }, [search, visibleEntityTypes, visibleGroups]);
+
+  const displayedGroups = useMemo(() => {
+    if (activeGroupId === 'all') return visibleGroups;
+    return visibleGroups.filter((g) => g.id === activeGroupId);
+  }, [visibleGroups, activeGroupId]);
+
+  const visibleCountInActiveGroup = useMemo(
+    () => displayedGroups.reduce((sum, g) => sum + g.types.length, 0),
+    [displayedGroups]
+  );
 
   const armed = Boolean(selectedSpan || hasTargetEntity);
 
@@ -1079,7 +1120,11 @@ export default function EntityPaletteSidebar({
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-[15px] font-bold text-ink">Entity labels</h2>
           <span className="font-mono text-[12px] text-ink-faint">
-            {matches ? `${matches.length} of ${visibleEntityTypes.length}` : visibleEntityTypes.length}
+            {matches
+              ? `${matches.length} of ${visibleEntityTypes.length}`
+              : activeGroupId !== 'all'
+                ? `${visibleCountInActiveGroup} of ${visibleEntityTypes.length}`
+                : visibleEntityTypes.length}
           </span>
         </div>
 
@@ -1194,6 +1239,65 @@ export default function EntityPaletteSidebar({
                 </span>
               )}
             </div>
+
+            {/* Category filter chips for fast scanning */}
+            {!matches && (
+              <div
+                role="group"
+                aria-label="Filter entity labels by category"
+                data-testid="entity-category-filters"
+                className="mt-2 flex flex-wrap gap-1"
+              >
+                <button
+                  type="button"
+                  data-category-filter="all"
+                  aria-pressed={activeGroupId === 'all'}
+                  onClick={() => setActiveGroupId('all')}
+                  className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
+                    activeGroupId === 'all'
+                      ? 'border-ink bg-ink text-sheet'
+                      : 'border-rule bg-paper text-ink-soft hover:border-rule-strong hover:text-ink'
+                  }`}
+                >
+                  <span>All</span>
+                  <span className={`font-mono text-[10px] tabular-nums ${activeGroupId === 'all' ? 'opacity-80' : 'text-ink-faint'}`}>
+                    {visibleEntityTypes.length}
+                  </span>
+                </button>
+                {visibleGroups.map((group) => {
+                  const isActive = activeGroupId === group.id;
+                  return (
+                    <button
+                      key={group.id}
+                      type="button"
+                      data-category-filter={group.id}
+                      aria-pressed={isActive}
+                      onClick={() => {
+                        setActiveGroupId((prev) => (prev === group.id ? 'all' : group.id));
+                        setCollapsedGroups((prev) => {
+                          if (!prev.has(group.id)) return prev;
+                          const next = new Set(prev);
+                          next.delete(group.id);
+                          return next;
+                        });
+                      }}
+                      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
+                        isActive
+                          ? 'border-ink bg-ink text-sheet'
+                          : 'border-rule bg-paper text-ink-soft hover:border-rule-strong hover:text-ink'
+                      }`}
+                    >
+                      <span
+                        className="h-1.5 w-1.5 shrink-0 rounded-full"
+                        style={{ backgroundColor: isActive ? '#ffffff' : group.accent }}
+                        aria-hidden="true"
+                      />
+                      <span>{group.shortName || group.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </>
         ) : (
           <p className="mt-1.5 text-[12px] leading-relaxed text-ink-soft">
@@ -1330,23 +1434,84 @@ export default function EntityPaletteSidebar({
       ) : (
         <div
           data-testid="entity-grid-container"
-          className="scroll-slim flex-1 overflow-y-auto px-4 py-2"
+          className="scroll-slim flex-1 overflow-y-auto px-4 py-2.5"
         >
-          {displayedEntities.length > 0 ? (
-            <div>
-              {matches && (
+          {matches ? (
+            matches.length > 0 ? (
+              <div>
                 <div className="mb-1.5 px-0.5 text-[12px] font-semibold text-slate-700">
-                  Search Results ({matches.length})
+                  Search results ({matches.length})
                 </div>
-              )}
-              <div className="grid grid-cols-2 gap-x-3 gap-y-2" data-testid="alphabetical-entity-grid">
-                {displayedEntities.map((type) => renderCard(type))}
+                <div className="grid grid-cols-2 gap-x-3 gap-y-2" data-testid="alphabetical-entity-grid">
+                  {matches.map((type) => renderCard(type))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <p className="py-6 text-center text-[12.5px] text-ink-faint">
+                No label matches “{search}”.
+              </p>
+            )
           ) : (
-            <p className="py-6 text-center text-[12.5px] text-ink-faint">
-              No label matches “{search}”.
-            </p>
+            <div className="space-y-3.5" data-testid="categorized-entity-groups">
+              {displayedGroups.map((group) => {
+                const isCollapsed = activeGroupId === 'all' && collapsedGroups.has(group.id);
+                return (
+                  <section
+                    key={group.id}
+                    data-entity-group={group.id}
+                    aria-label={group.name}
+                    className="space-y-1.5"
+                  >
+                    <button
+                      type="button"
+                      data-entity-group-toggle={group.id}
+                      aria-expanded={!isCollapsed}
+                      onClick={() => {
+                        if (activeGroupId === 'all') toggleGroupCollapsed(group.id);
+                      }}
+                      className={`flex w-full items-center justify-between gap-2 border-b border-rule/80 pb-1 text-left focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ink ${
+                        activeGroupId === 'all' ? 'cursor-pointer hover:border-rule-strong' : 'cursor-default'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span
+                          className="h-3 w-[3px] shrink-0 rounded-full"
+                          style={{ backgroundColor: group.accent }}
+                          aria-hidden="true"
+                        />
+                        <span className="truncate text-[12px] font-semibold text-ink">
+                          {group.name}
+                        </span>
+                      </span>
+                      <span className="flex shrink-0 items-center gap-1 font-mono text-[10.5px] tabular-nums text-ink-faint">
+                        <span>{group.types.length}</span>
+                        {activeGroupId === 'all' && (
+                          <ChevronDown
+                            className={`h-3 w-3 transition-transform duration-150 motion-reduce:transition-none ${
+                              isCollapsed ? '-rotate-90' : ''
+                            }`}
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                    </button>
+
+                    {!isCollapsed && (
+                      <>
+                        {group.hint && (
+                          <p className="text-[11px] leading-snug text-ink-soft">
+                            {group.hint}
+                          </p>
+                        )}
+                        <div className="grid grid-cols-2 gap-x-3 gap-y-2">
+                          {group.types.map((type) => renderCard(type))}
+                        </div>
+                      </>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
           )}
         </div>
       )}

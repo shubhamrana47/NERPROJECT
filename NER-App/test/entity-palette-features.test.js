@@ -178,10 +178,18 @@ test('all 30 active entities from FINAL_ENTITY_TABLE (1).docx are listed strictl
   );
   assert.deepEqual(ENTITY_TYPES, sortedByDisplay, 'ENTITY_TYPES must be strictly A-Z by displayed label');
 
+  assert.equal(ENTITY_GROUPS.length, 6, 'ENTITY_GROUPS defines 6 annotator-friendly categories');
+  const groupedAll = ENTITY_GROUPS.flatMap((g) => g.types);
+  assert.equal(groupedAll.length, 30, 'All 30 entities are assigned to exactly one category');
+  assert.deepEqual(
+    [...groupedAll].sort(),
+    [...ENTITY_TYPES].sort(),
+    'ENTITY_GROUPS covers every canonical entity without duplicates or omissions'
+  );
   ENTITY_GROUPS.forEach((group) => {
     const labels = group.types.map((t) => formatEntityLabel(t));
     const sorted = [...labels].sort((a, b) => a.localeCompare(b));
-    assert.deepEqual(labels, sorted, 'Entities in ENTITY_GROUPS must be sorted A-Z');
+    assert.deepEqual(labels, sorted, `Entities in ${group.name} must be sorted A-Z`);
   });
 
   ENTITY_TYPES.forEach((type) => {
@@ -507,12 +515,44 @@ test('UI renders all 30 entities A-Z, 3-level Weather dropdown, scoped attribute
   assert.ok(palette, 'Entity labels sidebar must be present');
 
   const cardButtons = [...palette.querySelectorAll('[data-entity-card]')];
-  assert.equal(cardButtons.length, 30, 'All 30 active entity cards render');
+  assert.equal(cardButtons.length, 30, 'All 30 active entity cards render across categorized groups');
   const renderedTypes = cardButtons.map((b) => b.getAttribute('data-entity-card'));
-  const expectedOrder = [...ENTITY_TYPES].sort((a, b) =>
-    formatEntityLabel(a).localeCompare(formatEntityLabel(b))
+  const expectedOrder = ENTITY_GROUPS.flatMap((g) =>
+    [...g.types].sort((a, b) => formatEntityLabel(a).localeCompare(formatEntityLabel(b)))
   );
-  assert.deepEqual(renderedTypes, expectedOrder, 'Rendered entity cards are strictly alphabetical A-Z');
+  assert.deepEqual(renderedTypes, expectedOrder, 'Rendered entity cards are grouped by category and sorted A-Z within each group');
+
+  // Verify 6 category sections and Weather & Hazards filter chip
+  const groupSections = [...palette.querySelectorAll('[data-entity-group]')];
+  assert.equal(groupSections.length, 6, 'All 6 category sections render by default');
+  const weatherSection = palette.querySelector('[data-entity-group="weather-hazards"]');
+  assert.ok(weatherSection, 'Weather & Hazards category section renders');
+  const weatherCards = [...weatherSection.querySelectorAll('[data-entity-card]')].map((b) =>
+    b.getAttribute('data-entity-card')
+  );
+  assert.deepEqual(
+    weatherCards,
+    ['Natural_Disaster', 'Weather', 'WeatherWarning'],
+    'Weather & Hazards groups Natural_Disaster, Weather, and WeatherWarning together'
+  );
+
+  // Clicking Weather filter chip narrows visible cards to only the 3 weather-related entities, then resets cleanly
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-category-filter="weather-hazards"]').click();
+  });
+  assert.equal(
+    palette.querySelectorAll('[data-entity-card]').length,
+    3,
+    'Weather category filter shows only the 3 weather-related entities'
+  );
+  await globalThis.__act(async () => {
+    palette.querySelector('[data-category-filter="all"]').click();
+  });
+  assert.equal(
+    palette.querySelectorAll('[data-entity-card]').length,
+    30,
+    'All filter restores all 30 entity cards'
+  );
 
   // Dropdown toggles render exclusively for the 9 hierarchical parents
   const toggles = [...palette.querySelectorAll('[data-subtype-toggle]')].map((b) =>

@@ -193,13 +193,89 @@ export const ENTITY_DESCRIPTIONS = {
 };
 
 /**
- * Single alphabetical entity list (A to Z) strictly matching FINAL_ENTITY_TABLE (1).docx.
+ * Logical annotator-friendly categories covering all 30 canonical entity types
+ * from FINAL_ENTITY_TABLE (1).docx. Within each category, types are sorted A–Z
+ * by displayed label for predictable scanning.
  */
 export const ENTITY_GROUPS = [
   {
-    name: 'All Entities (A–Z)',
-    icon: '',
-    types: [...ENTITY_TYPES],
+    id: 'weather-hazards',
+    name: 'Weather & Hazards',
+    shortName: 'Weather',
+    accent: '#0284C7',
+    hint: 'Routine forecast → Weather; severe event → Natural Disaster; official IMD alert → WeatherWarning.',
+    types: [
+      'Natural_Disaster',
+      'Weather',
+      'WeatherWarning',
+    ],
+  },
+  {
+    id: 'crops-plants',
+    name: 'Crops & Plants',
+    shortName: 'Crops',
+    accent: '#15803D',
+    types: [
+      'Crop',
+      'CropGrowthStage',
+      'Cultivar (CUL)',
+      'Part',
+      'Products (PRO)',
+      'SeedOrPlantingMaterial',
+    ],
+  },
+  {
+    id: 'pests-diseases',
+    name: 'Pests, Diseases & Health',
+    shortName: 'Pests & Health',
+    accent: '#E11D48',
+    types: [
+      'Disease',
+      'InsectPest',
+      'Other organisms (OTHER)',
+      'Symptom',
+      'Weed',
+    ],
+  },
+  {
+    id: 'farm-actions-inputs',
+    name: 'Farm Actions & Inputs',
+    shortName: 'Actions & Inputs',
+    accent: '#B45309',
+    types: [
+      'Agri_Waste',
+      'Agricultural infrastructure (AGFA)',
+      'Agricultural machinery (AGEQ)',
+      'Fertilizer',
+      'Management Action',
+      'Pesticide',
+    ],
+  },
+  {
+    id: 'soil-land-water',
+    name: 'Soil, Land & Water',
+    shortName: 'Soil & Water',
+    accent: '#0D9488',
+    types: [
+      'Field_Area',
+      'Soil types (SOIL)',
+      'SoilNutrientElements',
+      'Water bodies (WATBO)',
+    ],
+  },
+  {
+    id: 'context-measurements',
+    name: 'Context & Measurements',
+    shortName: 'Context',
+    accent: '#6D28D9',
+    types: [
+      'Location (LOC)',
+      'Measurement',
+      'Money',
+      'Organization (ORG)',
+      'Person',
+      'Time (TIME)',
+    ],
   },
 ];
 
